@@ -737,6 +737,21 @@ actor DictionaryEngine {
         guard let cStr = sqlite3_column_text(stmt, index) else { return "" }
         return String(cString: cStr)
     }
+
+    /// Returns true when the input is a short 1-2 word EN/FA term suitable for offline dictionary enrichment.
+    static func shouldEnrichTranslation(
+        text: String,
+        source: AIResponseLanguage,
+        target: AIResponseLanguage
+    ) -> Bool {
+        let isENFA = (source == .english && target == .persian) || (source == .persian && target == .english)
+        guard isENFA else { return false }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 32, !trimmed.contains("\n") else { return false }
+        if trimmed.contains("://") || trimmed.contains("@") || trimmed.contains("`") { return false }
+        let words = trimmed.split(whereSeparator: \.isWhitespace)
+        return words.count <= 2
+    }
 }
 
 

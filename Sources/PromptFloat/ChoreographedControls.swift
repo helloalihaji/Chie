@@ -228,7 +228,6 @@ struct ChoreographedCopyButton: View {
     private func triggerCopy() {
         onCopy()
         HapticsEngine.mediumTap()
-        CuelumeEngine.shared.play(.success, options: CuelumePlayOptions(emphasis: .subtle))
         resetGeneration &+= 1
         let currentGen = resetGeneration
 
@@ -255,7 +254,6 @@ struct ChoreographedCopyButton: View {
 
 struct DisintegratingRowContainer<Content: View>: View {
     let isDeleting: Bool
-    var playDeleteSound: Bool = true
     let onFinishDelete: () -> Void
     @ViewBuilder let content: () -> Content
 
@@ -293,9 +291,6 @@ struct DisintegratingRowContainer<Content: View>: View {
     private func runDeleteChoreography() {
         didStartSequence = true
         HapticsEngine.lightTap()
-        if playDeleteSound {
-            CuelumeEngine.shared.play(.close, options: CuelumePlayOptions(emphasis: .strong))
-        }
 
         if reduceMotion {
             withAnimation(.easeOut(duration: 0.14)) {
@@ -352,7 +347,6 @@ struct OriginAwarePopoverSurface<Content: View>: View {
             .onAppear {
                 if triggerHapticOnAppear {
                     HapticsEngine.lightTap()
-                    CuelumeEngine.shared.play(.open, options: CuelumePlayOptions(emphasis: .subtle))
                 }
                 withAnimation(MotionCurves.resolved(MotionCurves.out, reduceMotion: reduceMotion)) {
                     appeared = true
@@ -375,7 +369,6 @@ struct CenterLockedWheelPicker<ID: Hashable>: View {
     var origin: UnitPoint = .top
     var width: CGFloat = 230
     var rowHeight: CGFloat = 32
-    var soundTheme: CuelumeTheme? = nil
     let onCommit: (ID) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -463,14 +456,6 @@ struct CenterLockedWheelPicker<ID: Hashable>: View {
         let next = max(0, min(options.count - 1, activeIndex + delta))
         if next != activeIndex {
             activeIndex = next
-            CuelumeEngine.shared.play(
-                .select,
-                options: CuelumePlayOptions(
-                    emphasis: .subtle,
-                    direction: delta > 0 ? .forward : .back,
-                    theme: soundTheme
-                )
-            )
         }
     }
 
@@ -481,13 +466,8 @@ struct CenterLockedWheelPicker<ID: Hashable>: View {
         let rowOpacity: Double = options.count > 2 ? (isFocused ? 1.0 : max(0.42, 1.0 - Double(distance) * 0.3)) : 1.0
 
         return Button {
-            let dir: CuelumeDirection? = index > activeIndex ? .forward : (index < activeIndex ? .back : nil)
             activeIndex = index
             HapticsEngine.mediumTap()
-            CuelumeEngine.shared.play(
-                .select,
-                options: CuelumePlayOptions(direction: dir, theme: soundTheme)
-            )
             onCommit(option.id)
         } label: {
             HStack(spacing: 6) {

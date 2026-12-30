@@ -8,14 +8,19 @@ let package = Package(
         .executable(name: "PromptFloat", targets: ["PromptFloat"])
     ],
     targets: [
+        .binaryTarget(
+            name: "CTinyTranslate",
+            path: "Vendor/TinyTranslate.xcframework"
+        ),
         .executableTarget(
             name: "PromptFloat",
+            dependencies: ["CTinyTranslate"],
             linkerSettings: [
-                .linkedFramework("AVFoundation"),
-                .linkedFramework("Accelerate"),
                 .linkedFramework("Carbon"),
+                .linkedFramework("NaturalLanguage"),
                 .linkedFramework("Security"),
-                .linkedLibrary("sqlite3")
+                .linkedLibrary("sqlite3"),
+                .linkedLibrary("z")
             ]
         ),
         .testTarget(

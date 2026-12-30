@@ -109,7 +109,7 @@ struct RichTextView: View {
         let blocks: [Block]
 
         init(markdown: String) {
-            direction = TextFlow.direction(for: markdown)
+            direction = TextFlow.dominantDirection(for: markdown)
             blocks = RichTextView.blocks(from: markdown)
         }
     }
@@ -126,16 +126,18 @@ private extension RichTextView {
         let direction: LayoutDirection
 
         init(_ text: String, parseMarkdown: Bool = true) {
+            let dir = TextFlow.dominantDirection(for: text)
+            let bidi = TextFlow.bidiDisplayString(text, direction: dir)
             if parseMarkdown {
                 let options = AttributedString.MarkdownParsingOptions(
                     interpretedSyntax: .inlineOnlyPreservingWhitespace,
                     failurePolicy: .returnPartiallyParsedIfPossible
                 )
-                attributed = (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+                attributed = (try? AttributedString(markdown: bidi, options: options)) ?? AttributedString(bidi)
             } else {
-                attributed = AttributedString(text)
+                attributed = AttributedString(bidi)
             }
-            direction = TextFlow.direction(for: text)
+            direction = dir
         }
     }
 
@@ -249,6 +251,38 @@ enum TextFlow {
             if scalar.properties.isAlphabetic { return .leftToRight }
         }
         return .leftToRight
+    }
+
+    /// Determines paragraph writing direction by dominant script so RTL sentences starting with
+    /// an English brand/handle (e.g. "ShopeeFood همین الان...") still resolve to `.rightToLeft`.
+    static func dominantDirection(for text: String) -> LayoutDirection {
+        var rtlCount = 0
+        var ltrCount = 0
+        for scalar in text.unicodeScalars {
+            if isRightToLeft(scalar.value) {
+                rtlCount += 1
+            } else if scalar.properties.isAlphabetic {
+                ltrCount += 1
+            }
+        }
+        if rtlCount > ltrCount { return .rightToLeft }
+        if ltrCount > rtlCount { return .leftToRight }
+        return direction(for: text)
+    }
+
+    /// Forces CoreText / SwiftUI paragraph base writing direction per line using Unicode RLM/LRM
+    /// so mixed RTL+Latin lines (starting with Latin brands/numbers or ending with punctuation)
+    /// flow in true logical reading order. Use for display only; copy raw text to clipboard.
+    static func bidiDisplayString(_ text: String, direction: LayoutDirection) -> String {
+        guard !text.isEmpty else { return text }
+        let mark = direction == .rightToLeft ? "\u{200F}" : "\u{200E}"
+        return text
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map { line -> String in
+                if line.isEmpty { return "" }
+                return mark + line
+            }
+            .joined(separator: "\n")
     }
 
     private static func isRightToLeft(_ value: UInt32) -> Bool {

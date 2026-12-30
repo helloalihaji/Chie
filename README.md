@@ -1,4 +1,4 @@
-# Hover
+# Chie (چیه)
 
 **A floating AI composer for the macOS menu bar.** Press `⌃ ⌥ Space` anywhere to open it, pick a prompt tab, and get an answer from OpenAI, Claude, Groq or Gemini. Hover also includes an offline English ↔ Persian dictionary.
 
@@ -70,7 +70,7 @@ Hover is a native SwiftUI + AppKit app that lives in the menu bar and has no Doc
 
 **Providers**
 
-- Four providers: **OpenAI** (Responses API), **Claude** (Anthropic Messages API), **Groq** (Chat Completions API), and **Gemini** through the fixed `gemini.wetek.dev` endpoint. See [Supported providers and models](#supported-providers-and-models).
+- Four providers: **OpenAI** (Responses API), **Claude** (Anthropic Messages API), **Groq** (Chat Completions API), and **Gemini** through the fixed `generativelanguage.googleapis.com` endpoint. See [Supported providers and models](#supported-providers-and-models).
 - Each provider has its own API key, stored in the **macOS Keychain**.
 - Your choice of tab, provider, model and response language is checked on load and kept between launches.
 
@@ -103,7 +103,7 @@ Hover is a native SwiftUI + AppKit app that lives in the menu bar and has no Doc
  └────────┼────────────────────────────────────────────────────────────────┘
           │ HTTPS, directly from your Mac (key read from macOS Keychain)
           ▼
-  api.openai.com  ·  api.anthropic.com  ·  api.groq.com  ·  gemini.wetek.dev
+  api.openai.com  ·  api.anthropic.com  ·  api.groq.com  ·  generativelanguage.googleapis.com
 ```
 
 Each request combines three things:
@@ -127,20 +127,20 @@ Each request combines three things:
 ## Build from source
 
 ```sh
-git clone https://github.com/helloalihaji/Hover.git
-cd Hover
+git clone https://github.com/helloalihaji/Chie.git
+cd Chie
 ./build_app.sh
-open Build/Hover.app
+open Build/Chie.app
 ```
 
 `build_app.sh` does the following:
 
-1. Builds the `PromptFloat` SwiftPM target in release mode twice, for `arm64-apple-macosx14.0` and for `x86_64-apple-macosx14.0`, and joins the two with `lipo` into `Build/Hover.app/Contents/MacOS/Hover`.
+1. Builds the `PromptFloat` SwiftPM target in release mode twice, for `arm64-apple-macosx14.0` and for `x86_64-apple-macosx14.0`, and joins the two with `lipo` into `Build/Chie.app/Contents/MacOS/Hover`.
 2. Copies `Packaging/Info.plist` into the bundle and builds `AppIcon.icns` with `Scripts/make_icon.swift` and `Scripts/make_icns.swift`.
 3. Copies `Resources/dictionary.sqlite` into the bundle **if it exists**. See [Offline dictionary](#offline-dictionary).
 4. Signs the app: ad hoc by default, or with the hardened runtime if you set `PROMPTFLOAT_SIGN_IDENTITY`.
 
-To run it like an installed app, drag `Build/Hover.app` to `/Applications`.
+To run it like an installed app, drag `Build/Chie.app` to `/Applications`.
 
 ### Build a DMG
 
@@ -208,11 +208,11 @@ Preferences are stored in `UserDefaults` (domain `com.promptfloat.app`). API key
 | OpenAI | `https://api.openai.com/v1/responses` | GPT-5.6 Terra (default), GPT-5.6 Sol, GPT-5.6 Luna | All models |
 | Claude (Anthropic) | `https://api.anthropic.com/v1/messages` | Claude Sonnet 5 (default), Claude Opus 5, Claude Haiku 4.5 | All models |
 | Groq | `https://api.groq.com/openai/v1/chat/completions` | Qwen 3.6 27B (default), GPT-OSS 120B, GPT-OSS 20B | Qwen 3.6 27B only |
-| Gemini (via Wetek) | `https://gemini.wetek.dev/v1beta/models/{model}:generateContent` | Gemini 2.5 Flash (default), Gemini 2.5 Pro, Gemini 3 Flash, Gemini 3.1 Pro | All models |
+| Gemini (via Wetek) | `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent` | Gemini 2.5 Flash (default), Gemini 2.5 Pro, Gemini 3 Flash, Gemini 3.1 Pro | All models |
 
 On Groq, choose **Qwen 3.6 27B** if you want to attach images; the GPT-OSS models accept text only.
 
-The Gemini option sends requests to `gemini.wetek.dev`, a third-party endpoint, not to Google's API. Its key field expects a key in the `gp_…` format.
+The Gemini option sends requests to `generativelanguage.googleapis.com`, a third-party endpoint, not to Google's API. Its key field expects a key in the `gp_…` format.
 
 ## Offline dictionary
 
@@ -298,7 +298,7 @@ swift test --disable-sandbox
 
 ## Privacy
 
-- **There is no Hover server.** Prompts, conversation text and attached images go directly from your Mac to the provider you selected: `api.openai.com`, `api.anthropic.com`, `api.groq.com` or `gemini.wetek.dev`. That provider's terms and data policy apply. Hover has no telemetry or analytics.
+- **There is no Hover server.** Prompts, conversation text and attached images go directly from your Mac to the provider you selected: `api.openai.com`, `api.anthropic.com`, `api.groq.com` or `generativelanguage.googleapis.com`. That provider's terms and data policy apply. Hover has no telemetry or analytics.
 - **API keys** are stored in the macOS Keychain as generic passwords (service `com.promptfloat.app.apikeys`, accessible after first unlock, on this device only). If an older version stored keys in a plaintext `~/Library/Application Support/PromptFloat/credentials.json` or in `UserDefaults`, they are moved into the Keychain and the plaintext copy is deleted.
 - **Conversations are not saved to disk.** They exist only in memory and are gone when you start a new conversation or quit.
 - **Saved locally in `UserDefaults`:** your prompt tabs, the selected tab, provider and model, response languages, recent dictionary searches and sound settings.
@@ -307,7 +307,7 @@ swift test --disable-sandbox
 ## Uninstall
 
 1. Quit Hover from the menu bar (**Quit Hover**).
-2. Delete `Hover.app` from wherever you put it, for example `/Applications` or `Build/`.
+2. Delete `Chie.app` from wherever you put it, for example `/Applications` or `Build/`.
 3. Optionally, remove the settings and stored keys:
 
    ```sh
@@ -318,7 +318,7 @@ swift test --disable-sandbox
 
 ## About the name
 
-The app is called **Hover**: that is the app bundle (`Hover.app`), its display name, its menus and the DMG. It started out as **PromptFloat**, and some internal names still use that: the Swift package and target (`PromptFloat`), the bundle ID (`com.promptfloat.app`), the signing variable (`PROMPTFLOAT_SIGN_IDENTITY`) and the Keychain service name. These are the same app.
+The app is called **Hover**: that is the app bundle (`Chie.app`), its display name, its menus and the DMG. It started out as **PromptFloat**, and some internal names still use that: the Swift package and target (`PromptFloat`), the bundle ID (`com.promptfloat.app`), the signing variable (`PROMPTFLOAT_SIGN_IDENTITY`) and the Keychain service name. These are the same app.
 
 ## License
 

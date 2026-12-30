@@ -21,12 +21,6 @@ final class ProviderClientTests: XCTestCase {
         XCTAssertEqual(response.outputText, "First line\nSecond line")
     }
 
-    func testPromptTabsRoundTripThroughJSON() throws {
-        let original = PromptTab(name: "Translate", symbol: "globe", prompt: "Translate to English")
-        let data = try JSONEncoder().encode(original)
-        XCTAssertEqual(try JSONDecoder().decode(PromptTab.self, from: data), original)
-    }
-
     func testClientBuildsResponsesRequest() async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [MockURLProtocol.self]
@@ -118,7 +112,7 @@ final class ProviderClientTests: XCTestCase {
         MockURLProtocol.handler = { request in
             XCTAssertEqual(
                 request.url?.absoluteString,
-                "https://gemini.wetek.dev/v1beta/models/gemini-2.5-flash:generateContent"
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
             )
             XCTAssertEqual(request.value(forHTTPHeaderField: "x-goog-api-key"), "gemini-key")
 
@@ -247,22 +241,6 @@ final class ProviderClientTests: XCTestCase {
         XCTAssertEqual(TextFlow.direction(for: "123 — Hello"), .leftToRight)
     }
 
-    func testChatMessageKeepsItsSourcePromptAndAttachmentsForRouting() {
-        let promptID = UUID()
-        let attachment = ImageAttachment(data: Data([1, 2, 3]), filename: "source.png")
-        let message = ChatMessage(
-            role: .user,
-            text: "Route this",
-            attachments: [attachment],
-            promptID: promptID,
-            promptName: "Ask"
-        )
-
-        XCTAssertEqual(message.promptID, promptID)
-        XCTAssertEqual(message.promptName, "Ask")
-        XCTAssertEqual(message.attachments, [attachment])
-    }
-
     func testVeryLongResponsesUseOneEfficientRenderingBlock() {
         let longResponse = String(repeating: "A complete line of response text.\n\n", count: 4_000)
         XCTAssertGreaterThan(longResponse.utf8.count, 100_000)
@@ -289,6 +267,7 @@ final class ProviderClientTests: XCTestCase {
             let defaults = UserDefaults(suiteName: suiteName)!
             defer { defaults.removePersistentDomain(forName: suiteName) }
             let state = AppState(defaults: defaults, apiKeyReader: { _ in "" })
+            state.setMode(.ask)
             state.addImage(data: sourceData, filename: "large.png")
             return state.attachments.first?.data
         }
@@ -296,46 +275,6 @@ final class ProviderClientTests: XCTestCase {
         let resizedData = try XCTUnwrap(attachmentData)
         let resized = try XCTUnwrap(NSBitmapImageRep(data: resizedData))
         XCTAssertLessThanOrEqual(max(resized.pixelsWide, resized.pixelsHigh), 2_048)
-    }
-
-    func testUntouchedNewPromptPlaceholderCanBeRemovedSafely() {
-        let placeholder = PromptTab(
-            name: PromptTab.placeholderName,
-            symbol: PromptTab.placeholderSymbol,
-            prompt: PromptTab.placeholderInstructions
-        )
-        XCTAssertTrue(placeholder.isUntouchedPlaceholder)
-
-        var customized = placeholder
-        customized.prompt = "Translate everything to Persian."
-        XCTAssertFalse(customized.isUntouchedPlaceholder)
-    }
-
-    func testPromptTabControlExpandsToShowItsCompleteName() async {
-        let widths = await MainActor.run {
-            let view = PromptTabNSView()
-            view.configure(
-                prompt: PromptTab(name: "Ask", symbol: "sparkles", prompt: "Answer"),
-                isSelected: false,
-                onSelect: {},
-                onEdit: {}
-            )
-            let shortWidth = view.intrinsicContentSize.width
-            view.configure(
-                prompt: PromptTab(name: "Translate everything", symbol: "globe", prompt: "Translate"),
-                isSelected: false,
-                onSelect: {},
-                onEdit: {}
-            )
-            return (
-                shortWidth,
-                view.intrinsicContentSize.width,
-                view.subviews.contains(where: { $0 is NSImageView })
-            )
-        }
-
-        XCTAssertGreaterThan(widths.1, widths.0 + 50)
-        XCTAssertFalse(widths.2, "Prompt tabs should be text-only")
     }
 
     func testClearConversationRemovesTheEntireActiveConversation() async {
@@ -373,10 +312,7 @@ final class ProviderClientTests: XCTestCase {
             let state = AppState(defaults: defaults, apiKeyReader: { _ in "" })
             state.saveResponseLanguages([.english, .persian, .vietnamese])
             state.selectResponseLanguage(.persian)
-            let instructions = state.finalAnswerInstructions(
-                for: PromptTab(name: "Ask", symbol: "sparkles", prompt: "Answer directly."),
-                responseLanguage: state.activeResponseLanguage
-            )
+            let instructions = state.finalAnswerInstructions(responseLanguage: state.activeResponseLanguage)
 
             let reloaded = AppState(defaults: defaults, apiKeyReader: { _ in "" })
             return (
@@ -403,47 +339,8 @@ final class ProviderClientTests: XCTestCase {
         XCTAssertFalse(AIProvider.groq.models.contains(where: { $0.id == "llama-3.3-70b-versatile" }))
         XCTAssertTrue(AIProvider.openAI.supportsImages(model: AIProvider.openAI.defaultModel))
         XCTAssertTrue(AIProvider.gemini.supportsImages(model: AIProvider.gemini.defaultModel))
-        XCTAssertEqual(AIProvider.gemini.endpointHost, "gemini.wetek.dev")
+        XCTAssertEqual(AIProvider.gemini.endpointHost, "generativelanguage.googleapis.com")
         XCTAssertEqual(Set(AIResponseLanguage.allCases.map(\.code)).count, AIResponseLanguage.allCases.count)
-    }
-
-    func testPromptLifecycleAndSelectionPersistCorrectly() async {
-        let result = await MainActor.run {
-            let suiteName = "PromptFloatTests.\(UUID().uuidString)"
-            let defaults = UserDefaults(suiteName: suiteName)!
-            defer { defaults.removePersistentDomain(forName: suiteName) }
-            let noKey: (AIProvider) -> String = { _ in "" }
-
-            let state = AppState(defaults: defaults, apiKeyReader: noKey)
-            let originalSelection = state.selectedPromptID
-            state.selectPrompt(UUID())
-            let invalidSelectionWasIgnored = state.selectedPromptID == originalSelection
-
-            var custom = state.addPrompt()
-            custom.name = "Custom"
-            custom.prompt = "Return a custom result."
-            state.updatePrompt(custom)
-            let reloaded = AppState(defaults: defaults, apiKeyReader: noKey)
-            let customPersisted = reloaded.selectedPromptID == custom.id
-                && reloaded.prompts.contains(custom)
-
-            reloaded.deletePrompt(custom.id)
-            let afterDelete = AppState(defaults: defaults, apiKeyReader: noKey)
-            let deletionPersisted = !afterDelete.prompts.contains(where: { $0.id == custom.id })
-                && afterDelete.prompts.contains(where: { $0.id == afterDelete.selectedPromptID })
-
-            afterDelete.resetPrompts()
-            let afterReset = AppState(defaults: defaults, apiKeyReader: noKey)
-            let resetPersisted = afterReset.prompts == PromptTab.defaults
-                && afterReset.selectedPromptID == PromptTab.defaults[0].id
-
-            return (invalidSelectionWasIgnored, customPersisted, deletionPersisted, resetPersisted)
-        }
-
-        XCTAssertTrue(result.0)
-        XCTAssertTrue(result.1)
-        XCTAssertTrue(result.2)
-        XCTAssertTrue(result.3)
     }
 
     func testProviderModelAndLanguageSelectionValidationAndPersistence() async {
@@ -520,6 +417,7 @@ final class ProviderClientTests: XCTestCase {
                 client: AIClient(session: session),
                 apiKeyReader: { _ in "test-key" }
             )
+            state.setMode(.ask)
             state.input = "Hello"
             return state
         }
@@ -544,8 +442,10 @@ final class ProviderClientTests: XCTestCase {
         let states = await MainActor.run {
             let defaults = UserDefaults(suiteName: "PromptFloatTests.\(UUID().uuidString)")!
             let state = AppState(defaults: defaults, apiKeyReader: { _ in "" })
+            state.setMode(.ask)
             state.input = "Keep this message"
             let keyedState = AppState(defaults: defaults, apiKeyReader: { _ in "key" })
+            keyedState.setMode(.ask)
             keyedState.setProvider(.groq)
             keyedState.setModel("openai/gpt-oss-20b")
             keyedState.input = "Describe"
@@ -563,43 +463,6 @@ final class ProviderClientTests: XCTestCase {
         XCTAssertEqual(result.2, 1)
     }
 
-    func testRoutingUsesTargetPromptImmediatelyAndPreservesDraft() async {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [MockURLProtocol.self]
-        let session = URLSession(configuration: configuration)
-        defer { session.invalidateAndCancel() }
-        MockURLProtocol.handler = { request in
-            let response = #"{"output":[{"type":"message","content":[{"type":"output_text","text":"Routed answer"}]}]}"#.data(using: .utf8)!
-            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, response)
-        }
-
-        let state = await MainActor.run {
-            let defaults = UserDefaults(suiteName: "PromptFloatTests.\(UUID().uuidString)")!
-            let state = AppState(
-                defaults: defaults,
-                client: AIClient(session: session),
-                apiKeyReader: { _ in "key" }
-            )
-            state.input = "Unsent draft"
-            return state
-        }
-        let prompts = await MainActor.run { (state.prompts[0], state.prompts[1]) }
-        let target = prompts.1
-        let attachment = ImageAttachment(data: Data([1, 2, 3]), filename: "route.png")
-        let source = ChatMessage(role: .user, text: "Route me", attachments: [attachment], promptID: prompts.0.id)
-        await state.send(source, toPromptID: target.id)
-
-        let result = await MainActor.run {
-            (state.selectedPromptID, state.input, state.messages)
-        }
-        XCTAssertEqual(result.0, target.id)
-        XCTAssertEqual(result.1, "Unsent draft")
-        XCTAssertEqual(result.2.count, 2)
-        XCTAssertEqual(result.2[0].promptID, target.id)
-        XCTAssertEqual(result.2[0].attachments, [attachment])
-        XCTAssertEqual(result.2[1].text, "Routed answer")
-    }
-
     func testClearingConversationCancelsAnActiveNetworkRequest() async throws {
         DelayedURLProtocol.reset()
         let configuration = URLSessionConfiguration.ephemeral
@@ -614,6 +477,7 @@ final class ProviderClientTests: XCTestCase {
                 client: AIClient(session: session),
                 apiKeyReader: { _ in "key" }
             )
+            state.setMode(.ask)
             state.input = "Cancel this"
             return state
         }
@@ -686,6 +550,7 @@ final class ProviderClientTests: XCTestCase {
         let rejected = await MainActor.run {
             let defaults = UserDefaults(suiteName: "PromptFloatTests.\(UUID().uuidString)")!
             let state = AppState(defaults: defaults, apiKeyReader: { _ in "" })
+            state.setMode(.ask)
             state.addImage(data: Data([1, 2, 3]))
             return (state.attachments.isEmpty, state.errorMessage)
         }
@@ -697,36 +562,34 @@ final class ProviderClientTests: XCTestCase {
         let result = await MainActor.run {
             let defaults = UserDefaults(suiteName: "PromptFloatTests.\(UUID().uuidString)")!
             let state = AppState(defaults: defaults, apiKeyReader: { _ in "" })
+            state.setMode(.ask)
             state.messages = [
                 ChatMessage(role: .user, text: "English message"),
-                ChatMessage(role: .assistant, text: "## پاسخ\n\n- مورد اول\n- مورد دوم", promptName: "Ask", provider: .openAI)
+                ChatMessage(role: .assistant, text: "## پاسخ\n\n- مورد اول\n- مورد دوم", provider: .openAI)
             ]
 
             let composer = NSHostingView(rootView: ComposerView(state: state, openSettings: {}, closePanel: {}))
             composer.appearance = NSAppearance(named: .darkAqua)
-            composer.frame = NSRect(x: 0, y: 0, width: 520, height: 320)
+            composer.frame = NSRect(x: 0, y: 0, width: 440, height: 192)
             composer.layoutSubtreeIfNeeded()
             let minimumSizeRendered = composer.fittingSize.width > 0 && composer.fittingSize.height > 0
-            composer.frame = NSRect(x: 0, y: 0, width: 1_200, height: 900)
+            composer.frame = NSRect(x: 0, y: 0, width: 900, height: 640)
             composer.layoutSubtreeIfNeeded()
 
-            let settings = NSHostingView(rootView: SettingsView(state: state))
+            let settings = NSHostingView(rootView: SettingsView(state: state, initialPage: .languages))
             settings.appearance = NSAppearance(named: .darkAqua)
-            settings.frame = NSRect(x: 0, y: 0, width: 760, height: 550)
+            settings.frame = NSRect(x: 0, y: 0, width: 680, height: 480)
             settings.layoutSubtreeIfNeeded()
-            let promptSettings = NSHostingView(rootView: SettingsView(state: state, initialPage: .prompts))
-            promptSettings.appearance = NSAppearance(named: .darkAqua)
-            promptSettings.frame = NSRect(x: 0, y: 0, width: 760, height: 550)
-            promptSettings.layoutSubtreeIfNeeded()
+            let aiSettings = NSHostingView(rootView: SettingsView(state: state, initialPage: .general))
+            aiSettings.appearance = NSAppearance(named: .darkAqua)
+            aiSettings.frame = NSRect(x: 0, y: 0, width: 680, height: 480)
+            aiSettings.layoutSubtreeIfNeeded()
 
-            writeUISnapshot(composer, named: "composer")
-            writeUISnapshot(settings, named: "settings-general")
-            writeUISnapshot(promptSettings, named: "settings-prompts")
             return (
                 minimumSizeRendered,
                 settings.fittingSize.width > 0,
                 settings.fittingSize.height > 0,
-                promptSettings.fittingSize.width > 0
+                aiSettings.fittingSize.width > 0
             )
         }
 
@@ -796,12 +659,13 @@ final class ProviderClientTests: XCTestCase {
             apiKeyReader: { _ in "sk-test" },
             apiKeyWriter: { _, _ in }
         )
+        state.setMode(.ask)
         state.saveResponseLanguages([.english, .persian, .vietnamese])
         state.input = "Test message"
 
         var didOpenSettings = false
         let panel = FloatingPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 520, height: 310),
+            contentRect: NSRect(x: 0, y: 0, width: 440, height: 192),
             styleMask: [.titled, .fullSizeContentView, .resizable],
             backing: .buffered,
             defer: false
@@ -814,7 +678,7 @@ final class ProviderClientTests: XCTestCase {
                 closePanel: {}
             )
         )
-        hostingView.frame = NSRect(x: 0, y: 0, width: 520, height: 310)
+        hostingView.frame = NSRect(x: 0, y: 0, width: 440, height: 192)
         panel.contentView = hostingView
         hostingView.layoutSubtreeIfNeeded()
 
@@ -833,17 +697,17 @@ final class ProviderClientTests: XCTestCase {
         var bottomButtons: [(view: TabClickNSView, frame: NSRect)] = []
         for view in clickViews {
             let rect = view.convert(view.bounds, to: nil)
-            if rect.midY < 50 && rect.width > 0 {
+            if rect.midY < 45 && rect.width > 0 {
                 bottomButtons.append((view: view, frame: rect))
             }
         }
         bottomButtons.sort { $0.frame.minX < $1.frame.minX }
 
-        // Should include the 3 language buttons (EN, PR, VI), Settings, +, and Send
-        XCTAssertGreaterThanOrEqual(bottomButtons.count, 6)
+        // Translate back pill + 3 language buttons (EN, PR, VI) + Settings + + + Send = 7
+        XCTAssertGreaterThanOrEqual(bottomButtons.count, 7)
 
-        // Click the second language button (PE/PR) via hitTest
-        let prFrame = bottomButtons[1].frame
+        // Click PR (index 2: Translate=0, EN=1, PR=2) via hitTest
+        let prFrame = bottomButtons[2].frame
         let prWindowPoint = NSPoint(x: prFrame.midX, y: prFrame.midY)
         XCTAssertNil(ResizeZone.detect(at: prWindowPoint, in: NSRect(origin: .zero, size: panel.frame.size)))
         let hitView = hostingView.hitTest(prWindowPoint)
@@ -851,20 +715,19 @@ final class ProviderClientTests: XCTestCase {
         (hitView as? TabClickNSView)?.mouseDown(with: NSEvent())
         XCTAssertEqual(state.activeResponseLanguage?.name, "Persian")
 
-        // Click the settings button via hitTest
-        let settingsFrame = bottomButtons[3].frame
+        // Click Settings (index 4: Translate=0, EN=1, PR=2, VI=3, Settings=4)
+        let settingsFrame = bottomButtons[4].frame
         let settingsWindowPoint = NSPoint(x: settingsFrame.midX, y: settingsFrame.midY)
         let settingsHit = hostingView.hitTest(settingsWindowPoint)
         XCTAssertTrue(settingsHit is TabClickNSView)
         (settingsHit as? TabClickNSView)?.mouseDown(with: NSEvent())
         XCTAssertTrue(didOpenSettings)
 
-        // Verify double-clicking on any window edge invokes onEdgeDoubleClick
         var didResetFromEdgeDoubleClick = false
         panel.onEdgeDoubleClick = { didResetFromEdgeDoubleClick = true }
         if let edgeDoubleClickEvent = NSEvent.mouseEvent(
             with: .leftMouseDown,
-            location: NSPoint(x: 2, y: 150),
+            location: NSPoint(x: 2, y: 100),
             modifierFlags: [],
             timestamp: 0,
             windowNumber: panel.windowNumber,
@@ -876,66 +739,6 @@ final class ProviderClientTests: XCTestCase {
             panel.sendEvent(edgeDoubleClickEvent)
         }
         XCTAssertTrue(didResetFromEdgeDoubleClick)
-    }
-
-    @MainActor
-    func testQuickNotesPrependToTopOfListAndPersist() {
-        let suiteName = "PromptFloatTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-
-        let state = AppState(defaults: defaults, apiKeyReader: { _ in "" })
-        XCTAssertTrue(state.quickNotes.isEmpty)
-
-        state.quickNoteDraft = "  اولین یادداشت  "
-        let first = state.addQuickNote()
-        XCTAssertNotNil(first)
-        XCTAssertEqual(state.quickNoteDraft, "")
-        XCTAssertEqual(state.quickNotes.map(\.text), ["اولین یادداشت"])
-
-        state.quickNoteDraft = "دومین یادداشت در بالای لیست"
-        let second = state.addQuickNote()
-        XCTAssertNotNil(second)
-        XCTAssertEqual(state.quickNotes.map(\.text), ["دومین یادداشت در بالای لیست", "اولین یادداشت"])
-
-        // Blank drafts should be ignored
-        state.quickNoteDraft = "   \n  "
-        XCTAssertNil(state.addQuickNote())
-        XCTAssertEqual(state.quickNotes.count, 2)
-
-        // Reload from UserDefaults to verify persistence and order
-        let reloaded = AppState(defaults: defaults, apiKeyReader: { _ in "" })
-        XCTAssertEqual(reloaded.quickNotes.map(\.text), ["دومین یادداشت در بالای لیست", "اولین یادداشت"])
-
-        if let firstID = first?.id {
-            reloaded.deleteQuickNote(firstID)
-        }
-        XCTAssertEqual(reloaded.quickNotes.map(\.text), ["دومین یادداشت در بالای لیست"])
-    }
-
-    @MainActor
-    func testPromptTabReorderingPersistsOrderAndClampsBounds() {
-        let suiteName = "PromptFloatTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-
-        let state = AppState(defaults: defaults, apiKeyReader: { _ in "" })
-        let initialNames = state.prompts.map(\.name)
-        XCTAssertEqual(initialNames, ["Ask", "Simplify", "Polish", "Summarize"])
-
-        let askID = state.prompts[0].id
-        XCTAssertTrue(state.movePrompt(id: askID, toIndex: 2))
-        XCTAssertEqual(state.prompts.map(\.name), ["Simplify", "Polish", "Ask", "Summarize"])
-
-        // Moving to same index is a no-op
-        XCTAssertFalse(state.movePrompt(id: askID, toIndex: 2))
-
-        // Out-of-bounds target index clamps cleanly
-        XCTAssertTrue(state.movePrompt(id: askID, toIndex: 99))
-        XCTAssertEqual(state.prompts.map(\.name), ["Simplify", "Polish", "Summarize", "Ask"])
-
-        let reloaded = AppState(defaults: defaults, apiKeyReader: { _ in "" })
-        XCTAssertEqual(reloaded.prompts.map(\.name), ["Simplify", "Polish", "Summarize", "Ask"])
     }
 
     @MainActor
@@ -1014,140 +817,6 @@ final class ProviderClientTests: XCTestCase {
         hosting.layoutSubtreeIfNeeded()
         XCTAssertGreaterThan(hosting.fittingSize.width, 200)
         XCTAssertGreaterThan(hosting.fittingSize.height, 100)
-    }
-
-    @MainActor
-    func testCuelumeAllFourteenCuesAndFourThemesSynthesizeValidAudio() throws {
-        let engine = CuelumeEngine.shared
-        engine.resetForTesting()
-
-        XCTAssertEqual(CuelumeSound.allCases.count, 14)
-        XCTAssertEqual(CuelumeTheme.allCases.count, 4)
-
-        for theme in CuelumeTheme.allCases {
-            for cue in CuelumeSound.allCases {
-                let pcm = try XCTUnwrap(
-                    engine.synthesizeBuffer(
-                        sound: cue,
-                        options: CuelumePlayOptions(emphasis: .normal, theme: theme),
-                        part: .both,
-                        deterministic: true
-                    ),
-                    "Expected synthesized buffer for \(cue.rawValue) in theme \(theme.rawValue)"
-                )
-                XCTAssertGreaterThan(pcm.frameLength, 1000)
-                let channels = try XCTUnwrap(pcm.floatChannelData)
-                var maxAbs: Float = 0
-                for idx in 0..<Int(pcm.frameLength) {
-                    let l = channels[0][idx]
-                    let r = channels[1][idx]
-                    XCTAssertTrue(l.isFinite && r.isFinite)
-                    maxAbs = max(maxAbs, abs(l), abs(r))
-                }
-                XCTAssertGreaterThan(maxAbs, 0.001, "Cue \(cue.rawValue) (\(theme.rawValue)) was silent")
-                XCTAssertLessThanOrEqual(maxAbs, 0.86, "Cue \(cue.rawValue) (\(theme.rawValue)) exceeded soft clip ceiling")
-            }
-        }
-    }
-
-    @MainActor
-    func testCuelumeContextShapingAliasesAndPressRelease() {
-        let engine = CuelumeEngine.shared
-        engine.resetForTesting()
-
-        XCTAssertEqual(CuelumeSound.resolve("chime"), .success)
-        XCTAssertEqual(CuelumeSound.resolve("bloom"), .open)
-        XCTAssertEqual(CuelumeSound.resolve("droplet"), .close)
-        XCTAssertNil(CuelumeSound.resolve("unknown-cue"))
-
-        let fwdShape = CuelumeShape.shapeFor(
-            sound: .select,
-            options: CuelumePlayOptions(direction: .forward),
-            emphasis: .normal,
-            sinceLastMs: 1000
-        )
-        let backShape = CuelumeShape.shapeFor(
-            sound: .select,
-            options: CuelumePlayOptions(direction: .back),
-            emphasis: .normal,
-            sinceLastMs: 1000
-        )
-        XCTAssertGreaterThan(fwdShape.pitch, 1.0)
-        XCTAssertLessThan(backShape.pitch, 1.0)
-
-        let revNav = CuelumeShape.shapeFor(
-            sound: .navigate,
-            options: CuelumePlayOptions(direction: .back),
-            emphasis: .normal,
-            sinceLastMs: 1000
-        )
-        XCTAssertEqual(revNav.sweep, -1.0)
-
-        engine.setTheme(.press)
-        engine.press(.type, options: CuelumePlayOptions(key: .space), gesture: "key-49")
-        engine.release(.type, gesture: "key-49")
-        XCTAssertEqual(engine.recordedEvents.count, 2)
-        XCTAssertEqual(engine.recordedEvents[0].part, .press)
-        XCTAssertEqual(engine.recordedEvents[1].part, .release)
-
-        // Password fields and key repeats must never emit `type`
-        engine.clearRecordedEvents()
-        engine.handleTypeKeyDown(keyCode: 0, characters: "a", isARepeat: false, modifierFlags: 0, isSecure: true)
-        engine.handleTypeKeyDown(keyCode: 0, characters: "a", isARepeat: true, modifierFlags: 0, isSecure: false)
-        XCTAssertTrue(engine.recordedEvents.isEmpty)
-    }
-
-    @MainActor
-    func testAppStatePersistsSoundPreferencesAndFiresSemanticCues() async {
-        let suiteName = "PromptFloatSoundTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-
-        let engine = CuelumeEngine.shared
-        engine.resetForTesting()
-
-        let state = AppState(
-            defaults: defaults,
-            apiKeyReader: { _ in "" },
-            apiKeyWriter: { _, _ in }
-        )
-        XCTAssertTrue(state.soundEnabled)
-        XCTAssertEqual(state.soundTheme, .default)
-
-        state.setSoundTheme(.mech, preview: false)
-        state.setSoundVolume(0.45)
-        state.setSoundEnabled(false)
-
-        let reloaded = AppState(
-            defaults: defaults,
-            apiKeyReader: { _ in "" },
-            apiKeyWriter: { _, _ in }
-        )
-        XCTAssertFalse(reloaded.soundEnabled)
-        XCTAssertEqual(reloaded.soundTheme, .mech)
-        XCTAssertEqual(reloaded.soundVolume, 0.45, accuracy: 0.001)
-
-        reloaded.setSoundEnabled(true)
-        engine.clearRecordedEvents()
-
-        if reloaded.prompts.count > 1 {
-            reloaded.selectPrompt(reloaded.prompts[1].id)
-            XCTAssertEqual(engine.recordedEvents.last?.sound, .select)
-            XCTAssertEqual(engine.recordedEvents.last?.options?.direction, .forward)
-        }
-
-        reloaded.lookupDictionaryWord("serendipity", pushToBackStack: true)
-        XCTAssertEqual(engine.recordedEvents.last?.sound, .navigate)
-        XCTAssertEqual(engine.recordedEvents.last?.options?.direction, .forward)
-
-        _ = reloaded.addQuickNote("Test note")
-        XCTAssertEqual(engine.recordedEvents.last?.sound, .success)
-        XCTAssertEqual(engine.recordedEvents.last?.emphasis, .subtle)
-
-        reloaded.selectPrompt(reloaded.prompts[0].id)
-        reloaded.input = "Hello"
-        await reloaded.send()
-        XCTAssertEqual(engine.recordedEvents.last?.sound, .warning)
     }
 }
 

@@ -193,22 +193,24 @@ final class FloatingPanel: NSPanel {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     enum WindowDefaults {
-        static let width = "mainWindowWidth"
-        static let height = "mainWindowHeight"
-        static let originX = "mainWindowOriginX"
-        static let originY = "mainWindowOriginY"
-        static let defaultWidth: CGFloat = 520
-        static let defaultHeight: CGFloat = 310
-        static let minWidth: CGFloat = 380
-        static let minHeight: CGFloat = 220
+        static let width = "compactWindowWidth"
+        static let height = "compactWindowHeight"
+        static let originX = "compactWindowOriginX"
+        static let originY = "compactWindowOriginY"
+        static let defaultWidth: CGFloat = 440
+        static let defaultHeight: CGFloat = 192
+        static let minWidth: CGFloat = 360
+        static let minHeight: CGFloat = 148
     }
 
     private let state = AppState()
+    private lazy var selectionHUD = SelectionTranslateHUDController(appState: state)
     private var panel: FloatingPanel!
     private var settingsWindow: NSWindow?
     private var statusItem: NSStatusItem!
     private var globalHotKey: GlobalHotKey?
     private var newConversationHotKey: GlobalHotKey?
+    private var optionHoldMonitor: OptionHoldMonitor?
     private var localMonitor: Any?
     private var didCompleteInitialLaunch = false
 
@@ -250,9 +252,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let mainMenu = NSMenu(title: "Main Menu")
 
         let appMenuItem = NSMenuItem()
-        let appMenu = NSMenu(title: "Hover")
+        let appMenu = NSMenu(title: "Chie")
         appMenu.addItem(
-            withTitle: "About Hover",
+            withTitle: "About Chie",
             action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
             keyEquivalent: ""
         )
@@ -279,7 +281,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         resetWindowItem.keyEquivalentModifierMask = [.command, .option]
         appMenu.addItem(.separator())
         appMenu.addItem(
-            withTitle: "Quit Hover",
+            withTitle: "Quit Chie",
             action: #selector(NSApplication.terminate(_:)),
             keyEquivalent: "q"
         )
@@ -304,6 +306,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        optionHoldMonitor?.stop()
+        selectionHUD.dismiss()
         if let localMonitor { NSEvent.removeMonitor(localMonitor) }
     }
 
@@ -356,13 +360,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let root = ComposerView(
             state: state,
             openSettings: { [weak self] in self?.showSettings() },
+            openLanguagesSettings: { [weak self] in self?.showSettings(page: .languages) },
             resetWindowFrame: { [weak self] in self?.resetPanelSizeToDefault() },
             closePanel: { [weak self] in
-                guard let self else { return }
-                if self.panel.isVisible {
-                    CuelumeEngine.shared.play(.close, options: CuelumePlayOptions(emphasis: .subtle))
-                }
-                self.panel.orderOut(nil)
+                self?.panel.orderOut(nil)
             }
         )
         let hostingView = NSHostingView(rootView: root)
@@ -374,10 +375,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func createStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "sparkles.rectangle.stack", accessibilityDescription: "Hover")
+        statusItem.button?.image = NSImage(systemSymbolName: "globe", accessibilityDescription: "Chie")
 
         let menu = NSMenu()
-        let showItem = menu.addItem(withTitle: "Show Hover", action: #selector(togglePanel), keyEquivalent: "")
+        let showItem = menu.addItem(withTitle: "Show Chie", action: #selector(togglePanel), keyEquivalent: "")
         showItem.target = self
         let newItem = menu.addItem(withTitle: "New Conversation", action: #selector(newPrompt), keyEquivalent: "n")
         newItem.target = self
@@ -388,7 +389,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let settingsItem = menu.addItem(withTitle: "Settings…", action: #selector(showSettingsFromMenu), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit Hover", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "Quit Chie", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem.menu = menu
     }
 
@@ -403,6 +404,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         ) { [weak self] in
             self?.newPrompt()
         }
+        let holdMonitor = OptionHoldMonitor(holdDuration: 0.32) { [weak self] in
+            guard let self, self.state.optionHoldTranslateEnabled else { return }
+            self.selectionHUD.triggerFromOptionHold(tone: self.state.optionHoldTone)
+        }
+        holdMonitor.start()
+        optionHoldMonitor = holdMonitor
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
             if self.handle(event: event) { return nil }
@@ -448,7 +455,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc private func togglePanel() {
         if panel.isVisible {
-            CuelumeEngine.shared.play(.close, options: CuelumePlayOptions(emphasis: .subtle))
             panel.orderOut(nil)
         } else {
             showPanel()
@@ -456,7 +462,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc private func newPrompt() {
-        CuelumeEngine.shared.play(.tap, options: CuelumePlayOptions(emphasis: .subtle, input: .keyboard))
         state.clearConversation()
         showPanel()
         NotificationCenter.default.post(name: .promptFloatFocusInput, object: nil)
@@ -471,9 +476,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             clampPanelToVisibleScreen()
         }
         panel.makeKeyAndOrderFront(nil)
-        if didCompleteInitialLaunch && !wasVisible {
-            CuelumeEngine.shared.play(.open, options: CuelumePlayOptions(emphasis: .subtle))
-        }
         DispatchQueue.main.async {
             NotificationCenter.default.post(name: .promptFloatFocusInput, object: nil)
         }
@@ -593,22 +595,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         showSettings()
     }
 
-    private func showSettings() {
+    private func showSettings(page: SettingsPage = .languages) {
         if settingsWindow == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 760, height: 550),
+                contentRect: NSRect(x: 0, y: 0, width: 680, height: 480),
                 styleMask: [.titled, .closable, .miniaturizable],
                 backing: .buffered,
                 defer: false
             )
-            window.title = "Hover Settings"
+            window.title = "Chie Settings"
             window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: SettingsView(state: state))
-            if !window.setFrameUsingName("HoverSettingsWindow") {
+            window.contentView = NSHostingView(rootView: SettingsView(state: state, initialPage: page))
+            if !window.setFrameUsingName("HoverCompactSettingsWindow") {
                 window.center()
             }
-            window.setFrameAutosaveName("HoverSettingsWindow")
+            window.setFrameAutosaveName("HoverCompactSettingsWindow")
             settingsWindow = window
+        } else {
+            settingsWindow?.contentView = NSHostingView(rootView: SettingsView(state: state, initialPage: page))
         }
         NSApp.activate(ignoringOtherApps: true)
         settingsWindow?.makeKeyAndOrderFront(nil)

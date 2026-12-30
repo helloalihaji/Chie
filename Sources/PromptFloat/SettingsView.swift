@@ -1,33 +1,29 @@
 import SwiftUI
 
 enum SettingsPage: Int, CaseIterable, Identifiable {
-    case general
     case languages
-    case prompts
+    case general
 
     var id: Int { rawValue }
 
     var title: String {
         switch self {
-        case .general: return "General"
-        case .languages: return "Languages"
-        case .prompts: return "Prompt Tabs"
+        case .languages: return "Translate"
+        case .general: return "Ask AI"
         }
     }
 
     var symbol: String {
         switch self {
-        case .general: return "slider.horizontal.3"
         case .languages: return "globe"
-        case .prompts: return "sparkles"
+        case .general: return "sparkles"
         }
     }
 
     var badgeColor: Color {
         switch self {
-        case .general: return Color(nsColor: .systemBlue)
         case .languages: return Color(nsColor: .systemTeal)
-        case .prompts: return Color(nsColor: .systemPurple)
+        case .general: return Color(nsColor: .systemBlue)
         }
     }
 }
@@ -37,41 +33,20 @@ struct SettingsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var sidebarNamespace
     @Namespace private var providerNamespace
-    @Namespace private var themeNamespace
 
     @State private var apiKeys: [AIProvider: String]
     @State private var revealedProviders: Set<AIProvider> = []
-    @State private var selectedID: UUID?
     @State private var keyStatus: [AIProvider: String] = [:]
     @State private var recentlySavedProvider: AIProvider?
-    @State private var showResetConfirmation = false
     @State private var showModelWheelPopover = false
     @State private var selectedPage: SettingsPage
+    @State private var hasAccessibility: Bool = SystemSelectionReader.hasAccessibilityPermission()
 
-    // Tactile vertical drag-and-drop & progressive disclosure state for Prompt Tabs
-    @State private var hoveredPromptID: UUID?
-    @State private var deletingPromptIDs: Set<UUID> = []
-    @State private var draggingPromptID: UUID?
-    @State private var draggingPromptOffsetY: CGFloat = 0
-    @State private var dragPromptCompensationY: CGFloat = 0
-
-    private static let presetSymbols: [String] = [
-        "sparkles",
-        "wand.and.stars",
-        "pencil.and.outline",
-        "list.bullet.rectangle",
-        "text.bubble",
-        "globe",
-        "chevron.left.forwardslash.chevron.right",
-        "lightbulb"
-    ]
-
-    init(state: AppState, initialPage: SettingsPage = .general) {
+    init(state: AppState, initialPage: SettingsPage = .languages) {
         self.state = state
         _apiKeys = State(initialValue: Dictionary(
             uniqueKeysWithValues: AIProvider.allCases.map { ($0, state.currentAPIKey(for: $0)) }
         ))
-        _selectedID = State(initialValue: state.selectedPromptID)
         _selectedPage = State(initialValue: initialPage)
     }
 
@@ -82,41 +57,39 @@ struct SettingsView: View {
             detailPane
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(width: 760, height: 550)
+        .frame(width: 680, height: 480)
         .background(Color(nsColor: .windowBackgroundColor))
     }
 
-    // MARK: - Sidebar (macOS System Settings Style)
-
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 10) {
+            HStack(spacing: 9) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(
                             LinearGradient(
-                                colors: [Color(nsColor: .systemBlue), Color(nsColor: .systemIndigo)],
+                                colors: [Color(nsColor: .systemTeal), Color(nsColor: .systemBlue)],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
                         )
-                    Image(systemName: "sparkles.rectangle.stack.fill")
-                        .font(.system(size: 14, weight: .semibold))
+                    Image(systemName: "globe")
+                        .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(.white)
                 }
-                .frame(width: 28, height: 28)
+                .frame(width: 26, height: 26)
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Hover")
+                    Text("Chie")
                         .font(.system(size: 13, weight: .semibold))
                     Text("Settings")
-                        .font(.system(size: 11))
+                        .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
                 }
             }
             .padding(.horizontal, 10)
-            .padding(.top, 16)
-            .padding(.bottom, 12)
+            .padding(.top, 14)
+            .padding(.bottom, 10)
 
             ForEach(SettingsPage.allCases) { page in
                 sidebarRow(page)
@@ -129,7 +102,7 @@ struct SettingsView: View {
                 .padding(.bottom, 12)
         }
         .padding(.horizontal, 10)
-        .frame(width: 200)
+        .frame(width: 184)
         .frame(maxHeight: .infinity)
         .background(Color.primary.opacity(0.03))
     }
@@ -137,11 +110,7 @@ struct SettingsView: View {
     private func sidebarRow(_ page: SettingsPage) -> some View {
         let isSelected = selectedPage == page
         return Button {
-            if !isSelected {
-                let dir: CuelumeDirection = page.rawValue > selectedPage.rawValue ? .forward : .back
-                HapticsEngine.lightTap()
-                CuelumeEngine.shared.play(.navigate, options: CuelumePlayOptions(emphasis: .subtle, direction: dir))
-            }
+            if !isSelected { HapticsEngine.lightTap() }
             withAnimation(MotionCurves.resolved(MotionCurves.out, reduceMotion: reduceMotion)) {
                 selectedPage = page
             }
@@ -151,28 +120,16 @@ struct SettingsView: View {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .fill(page.badgeColor)
                     Image(systemName: page.symbol)
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.white)
                 }
-                .frame(width: 22, height: 22)
+                .frame(width: 21, height: 21)
 
                 Text(page.title)
-                    .font(.system(size: 13, weight: isSelected ? .medium : .regular))
+                    .font(.system(size: 12.5, weight: isSelected ? .medium : .regular))
                     .foregroundStyle(isSelected ? Color.white : Color.primary)
 
                 Spacer(minLength: 0)
-
-                if page == .languages && !state.responseLanguages.isEmpty {
-                    Text("\(state.responseLanguages.count)")
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1)
-                        .background(
-                            Capsule()
-                                .fill(isSelected ? Color.white.opacity(0.24) : Color.primary.opacity(0.08))
-                        )
-                        .foregroundStyle(isSelected ? Color.white : Color.secondary)
-                }
             }
             .padding(.horizontal, 9)
             .padding(.vertical, 6)
@@ -189,26 +146,24 @@ struct SettingsView: View {
     }
 
     private var activeStatusCard: some View {
-        let isConfigured = state.configuredProviders.contains(state.provider)
+        let isConfigured = state.hasAPIKey
         let activeModelTitle = state.provider.models.first(where: { $0.id == state.model })?.title ?? state.model
 
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Circle()
-                    .fill(isConfigured ? Color.green : Color.orange)
-                    .frame(width: 7, height: 7)
-                Text(isConfigured ? "Ready" : "API Key Needed")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(isConfigured ? Color.primary : Color.orange)
+                    .fill(Color.green)
+                    .frame(width: 6.5, height: 6.5)
+                Text("\(state.translationEngineMode.title) · \(state.installedTranslationLanguages.count) langs")
+                    .font(.system(size: 10.5, weight: .semibold))
                 Spacer()
             }
-
-            Text("\(state.provider.title) · \(activeModelTitle)")
-                .font(.system(size: 11))
+            Text(isConfigured ? "AI: \(state.provider.title) · \(activeModelTitle)" : "AI: API key not set")
+                .font(.system(size: 10))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
-        .padding(10)
+        .padding(9)
         .background(
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(Color.primary.opacity(0.045))
@@ -219,133 +174,380 @@ struct SettingsView: View {
         )
     }
 
-    // MARK: - Detail Pane
-
     @ViewBuilder
     private var detailPane: some View {
         switch selectedPage {
-        case .general:
-            generalPage
         case .languages:
             languagesPage
-        case .prompts:
-            promptsPage
+        case .general:
+            generalPage
         }
     }
 
-    // MARK: - General Page
+    // MARK: - Translate / Languages Page
 
-    private var generalPage: some View {
-        ScrollView {
+    private var languagesPage: some View {
+        let installedCount = state.installedTranslationLanguages.count
+        let totalCount = AIResponseLanguage.allCases.count
+        let cachedBytes = state.translationModelStore.totalCachedBytes()
+        let formattedSize = ByteCountFormatter.string(fromByteCount: cachedBytes, countStyle: .file)
+        let summary = cachedBytes > 0
+            ? "\(installedCount) of \(totalCount) languages ready · \(formattedSize) cached"
+            : "\(installedCount) of \(totalCount) languages ready (EN, FA, VI built-in)"
+
+        return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 pageHeader(
-                    title: "General",
-                    subtitle: "Choose your active AI provider and model, and manage API keys stored locally on this Mac."
+                    title: "Translate",
+                    subtitle: "Combine instant offline TinyTranslate packs with optional AI refinement, glossary rules, and single-word dictionary enrichment."
+                )
+
+                TranslationQualitySettingsSection(state: state)
+
+                GlossarySettingsSection(state: state)
+
+                settingsSection(title: "Quick Translate Selection (Hold ⌥ Option)") {
+                    VStack(spacing: 0) {
+                        HStack(spacing: 12) {
+                            settingsRowLabel(
+                                title: "Hold Option to translate selected text",
+                                subtitle: "FA → EN · EN → FA · VI → FA anywhere on macOS"
+                            )
+                            Spacer()
+                            Toggle("", isOn: Binding(
+                                get: { state.optionHoldTranslateEnabled },
+                                set: { state.setOptionHoldTranslateEnabled($0) }
+                            ))
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+
+                        Divider().padding(.leading, 14)
+
+                        HStack(spacing: 12) {
+                            settingsRowLabel(
+                                title: "Quick translate tone",
+                                subtitle: "Register used when holding Option"
+                            )
+                            Spacer()
+                            Picker("", selection: Binding(
+                                get: { state.optionHoldTone },
+                                set: { state.setOptionHoldTone($0) }
+                            )) {
+                                ForEach(TranslationTone.allCases) { tone in
+                                    Text(tone.title).tag(tone)
+                                }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.segmented)
+                            .frame(width: 195)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+
+                        Divider().padding(.leading, 14)
+
+                        HStack(spacing: 10) {
+                            Circle()
+                                .fill(hasAccessibility ? Color.green : Color.orange)
+                                .frame(width: 7, height: 7)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(hasAccessibility ? "Accessibility permission granted" : "Accessibility permission required to read selected text")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(hasAccessibility ? Color.secondary : Color.orange)
+                                if !hasAccessibility {
+                                    Text("If Chie is already listed, remove it with (−) once and re-add /Applications/Chie.app.")
+                                        .font(.system(size: 9.5))
+                                        .foregroundStyle(.tertiary)
+                                }
+                            }
+                            Spacer()
+                            if !hasAccessibility {
+                                Button {
+                                    SystemSelectionReader.requestAccessibilityPermission()
+                                } label: {
+                                    Text("Grant Access…")
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 4)
+                                        .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                        .foregroundStyle(.white)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                    }
+                }
+                .onAppear { hasAccessibility = SystemSelectionReader.hasAccessibilityPermission() }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                    hasAccessibility = SystemSelectionReader.hasAccessibilityPermission()
+                }
+                .task(id: hasAccessibility) {
+                    guard !hasAccessibility else { return }
+                    while !Task.isCancelled && !hasAccessibility {
+                        try? await Task.sleep(nanoseconds: 1_000_000_000)
+                        hasAccessibility = SystemSelectionReader.hasAccessibilityPermission()
+                    }
+                }
+
+                settingsSection(title: "Offline Language Packs") {
+                    VStack(spacing: 0) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "cpu")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(Color.accentColor)
+                            Text(summary)
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+
+                        Divider().padding(.leading, 14)
+
+                        ForEach(Array(AIResponseLanguage.allCases.enumerated()), id: \.element.id) { idx, lang in
+                            offlinePackRow(for: lang)
+                            if idx < AIResponseLanguage.allCases.count - 1 {
+                                Divider().padding(.leading, 14)
+                            }
+                        }
+                    }
+                }
+
+                settingsSection(
+                    title: "Ask Response Languages (Optional)",
+                    footer: "Selected languages appear as quick pills in Ask mode."
+                ) {
+                    LazyVGrid(
+                        columns: [
+                            GridItem(.flexible(), spacing: 8),
+                            GridItem(.flexible(), spacing: 8),
+                            GridItem(.flexible(), spacing: 8)
+                        ],
+                        spacing: 8
+                    ) {
+                        ForEach(AIResponseLanguage.allCases) { language in
+                            languageToggleButton(for: language)
+                        }
+                    }
+                    .padding(12)
+                }
+            }
+            .padding(20)
+        }
+    }
+
+    private func offlinePackRow(for lang: AIResponseLanguage) -> some View {
+        let isBundled = state.isTranslationLanguageBundled(lang)
+        let isInstalled = state.installedTranslationLanguages.contains(lang)
+        let progress = state.downloadingTranslationLanguages[lang]
+        let errorMsg = state.translationDownloadErrors[lang]
+
+        return HStack(spacing: 10) {
+            Text(lang.isoCode.uppercased())
+                .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                .foregroundStyle(isInstalled ? Color.accentColor : Color.secondary)
+                .frame(width: 26, height: 20)
+                .background(
+                    (isInstalled ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.06)),
+                    in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+                )
+
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 6) {
+                    Text(lang.name).font(.system(size: 12, weight: .medium))
+                    Text(lang.nativeName).font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+                if let errorMsg {
+                    Text(errorMsg).font(.system(size: 10)).foregroundStyle(.orange).lineLimit(1)
+                }
+            }
+
+            Spacer()
+
+            if isBundled {
+                HStack(spacing: 5) {
+                    Circle().fill(Color.green).frame(width: 6, height: 6)
+                    Text("Built-in").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+                }
+            } else if let progress {
+                HStack(spacing: 7) {
+                    ProgressView(value: progress, total: 1.0)
+                        .progressViewStyle(.linear)
+                        .frame(width: 88)
+                    Text("\(Int((progress * 100).rounded()))%")
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 30, alignment: .trailing)
+                    Button {
+                        state.cancelTranslationDownload(lang)
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 9, weight: .semibold))
+                            .frame(width: 20, height: 20)
+                    }
+                    .buttonStyle(HoverButtonStyle(cornerRadius: 5))
+                    .foregroundStyle(.secondary)
+                }
+            } else if isInstalled {
+                HStack(spacing: 7) {
+                    HStack(spacing: 5) {
+                        Circle().fill(Color.green).frame(width: 6, height: 6)
+                        Text("Installed").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+                    }
+                    Button {
+                        HapticsEngine.lightTap()
+                        state.deleteTranslationLanguage(lang)
+                    } label: {
+                        Image(systemName: "trash")
+                            .font(.system(size: 10.5))
+                            .frame(width: 22, height: 22)
+                    }
+                    .buttonStyle(HoverButtonStyle(cornerRadius: 5))
+                    .foregroundStyle(.secondary)
+                }
+            } else {
+                Button {
+                    HapticsEngine.lightTap()
+                    state.downloadTranslationLanguage(lang)
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.down.circle").font(.system(size: 10))
+                        Text("Download · ~17 MB").font(.system(size: 10.5, weight: .medium))
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                }
+                .buttonStyle(HoverButtonStyle(cornerRadius: 6))
+                .foregroundStyle(.primary)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7.5)
+    }
+
+    private func languageToggleButton(for language: AIResponseLanguage) -> some View {
+        let isSelected = state.responseLanguages.contains(language)
+        return Button {
+            HapticsEngine.lightTap()
+            var updated = Set(state.responseLanguages)
+            if isSelected { updated.remove(language) } else { updated.insert(language) }
+            state.saveResponseLanguages(updated)
+        } label: {
+            HStack(spacing: 6) {
+                Text(language.code)
+                    .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                    .foregroundStyle(isSelected ? Color.white : Color.secondary)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(isSelected ? Color.accentColor : Color.primary.opacity(0.08))
+                    )
+                Text(language.name)
+                    .font(.system(size: 11.5, weight: isSelected ? .medium : .regular))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(isSelected ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.04))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(isSelected ? Color.accentColor.opacity(0.45) : Color.primary.opacity(0.07), lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Ask AI Page
+
+    private var generalPage: some View {
+        let modelOptions: [ModelOption] = {
+            var list = state.provider.models
+            if state.provider == .local {
+                for discovered in state.discoveredLocalModels where !list.contains(where: { $0.id == discovered }) {
+                    list.append(ModelOption(id: discovered, title: discovered, detail: "Discovered on local server"))
+                }
+                if !state.localCustomModel.isEmpty && !list.contains(where: { $0.id == state.localCustomModel }) {
+                    list.insert(ModelOption(id: state.localCustomModel, title: state.localCustomModel, detail: "Custom local model"), at: 0)
+                }
+            }
+            return list
+        }()
+        let activeModel = modelOptions.first(where: { $0.id == state.model })
+            ?? ModelOption(id: state.model, title: state.model, detail: state.provider.companyName)
+
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                pageHeader(
+                    title: "Ask AI",
+                    subtitle: "Choose the AI provider and API key used when you switch to Ask mode."
                 )
 
                 settingsSection(title: "AI Model") {
                     VStack(spacing: 0) {
                         HStack(spacing: 12) {
-                            settingsRowLabel(
-                                title: "Provider",
-                                subtitle: state.provider.companyName
-                            )
+                            settingsRowLabel(title: "Provider", subtitle: state.provider.companyName)
                             Spacer()
                             HStack(spacing: 5) {
-                                ForEach(AIProvider.allCases) { provider in
-                                    providerPill(provider)
+                                ForEach(AIProvider.allCases) { item in
+                                    providerPill(item)
                                 }
                             }
                         }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
 
-                        Divider()
-                            .padding(.leading, 14)
+                        Divider().padding(.leading, 14)
 
                         HStack(spacing: 12) {
-                            let selectedModelOption = state.provider.models.first(where: { $0.id == state.model })
-                            settingsRowLabel(
-                                title: "Model",
-                                subtitle: selectedModelOption?.detail ?? "Default model for \(state.provider.title)"
-                            )
+                            settingsRowLabel(title: "Model", subtitle: activeModel.detail)
                             Spacer()
-
-                            if state.provider.supportsImages(model: state.model) {
-                                Text("Vision")
-                                    .font(.system(size: 10, weight: .medium))
-                                    .foregroundStyle(.secondary)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 3)
-                                    .background(Color.primary.opacity(0.07), in: Capsule())
-                            }
-
                             Button {
                                 showModelWheelPopover.toggle()
                             } label: {
                                 HStack(spacing: 6) {
-                                    Text(selectedModelOption?.title ?? state.model)
-                                        .font(.system(size: 12, weight: .medium))
-                                        .lineLimit(1)
-                                    Spacer(minLength: 4)
+                                    Text(activeModel.title)
+                                        .font(.system(size: 11.5, weight: .medium))
                                     Image(systemName: "chevron.up.chevron.down")
-                                        .font(.system(size: 9.5, weight: .semibold))
+                                        .font(.system(size: 9, weight: .semibold))
                                         .foregroundStyle(.secondary)
                                 }
                                 .padding(.horizontal, 10)
-                                .frame(width: 196, height: 27)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                        .fill(Color.primary.opacity(0.06))
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                        .strokeBorder(Color.primary.opacity(0.11), lineWidth: 1)
-                                )
-                                .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                .padding(.vertical, 5)
+                                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                             }
-                            .buttonStyle(HoverButtonStyle(cornerRadius: 7, hoverOpacity: 0.08))
-                            .background {
-                                ScrollWheelCatcher(thresholdPrecise: 16, cooldown: 0.105) { step in
-                                    let models = state.provider.models
-                                    guard models.count > 1 else { return }
-                                    let currentIdx = models.firstIndex(where: { $0.id == state.model }) ?? 0
-                                    let nextIdx = max(0, min(models.count - 1, currentIdx + step))
-                                    if nextIdx != currentIdx {
-                                        CuelumeEngine.shared.play(
-                                            .select,
-                                            options: CuelumePlayOptions(
-                                                emphasis: .subtle,
-                                                direction: step > 0 ? .forward : .back
-                                            )
-                                        )
-                                        withAnimation(MotionCurves.resolved(MotionCurves.out, reduceMotion: reduceMotion)) {
-                                            state.setModel(models[nextIdx].id)
-                                        }
-                                    }
-                                }
-                            }
+                            .buttonStyle(HoverButtonStyle(cornerRadius: 6))
                             .popover(isPresented: $showModelWheelPopover, arrowEdge: .bottom) {
                                 CenterLockedWheelPicker(
-                                    header: "\(state.provider.title) Models",
-                                    options: state.provider.models.map { model in
+                                    header: "\(state.provider.title) models",
+                                    options: modelOptions.map {
                                         WheelPickerOption(
-                                            id: model.id,
-                                            title: model.title,
-                                            subtitle: model.detail,
-                                            badge: state.provider.supportsImages(model: model.id) ? "Vision" : ""
+                                            id: $0.id,
+                                            title: $0.title,
+                                            subtitle: $0.detail,
+                                            badge: state.provider.supportsImages(model: $0.id) ? "Vision" : ""
                                         )
                                     },
                                     initialID: state.model,
-                                    origin: .topTrailing,
-                                    width: 265,
-                                    rowHeight: 38
-                                ) { chosenModelID in
-                                    state.setModel(chosenModelID)
+                                    origin: .top,
+                                    width: 255,
+                                    rowHeight: 34
+                                ) { chosen in
                                     showModelWheelPopover = false
+                                    state.setModel(chosen)
                                 }
                             }
-                            .help("Click to open center-locked picker or scroll wheel to step models")
                         }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
@@ -354,223 +556,30 @@ struct SettingsView: View {
 
                 settingsSection(
                     title: "API Keys",
-                    footer: "Keys are stored securely in the macOS Keychain on this Mac."
+                    footer: "Keys are stored locally on this Mac and sent only to your chosen provider."
                 ) {
                     VStack(spacing: 0) {
-                        ForEach(Array(AIProvider.allCases.enumerated()), id: \.element.id) { index, provider in
-                            if index > 0 {
-                                Divider()
-                                    .padding(.leading, 46)
-                            }
-                            providerKeyRow(for: provider)
-                        }
-                    }
-                }
-
-                soundSettingsSection
-
-                settingsSection(title: "Shortcuts & Window") {
-                    VStack(spacing: 0) {
-                        shortcutRow(title: "Toggle Hover Window", shortcut: "⌃ ⌥ Space")
-                        Divider().padding(.leading, 14)
-                        shortcutRow(title: "New Conversation", shortcut: "⌃ N")
-                        Divider().padding(.leading, 14)
-                        shortcutRow(title: "Reset Window to Default Size", shortcut: "Double-click window edge")
-                    }
-                }
-            }
-            .padding(22)
-        }
-    }
-
-    private var soundSettingsSection: some View {
-        settingsSection(
-            title: "Sound & Haptics",
-            footer: state.soundTheme.subtitle
-        ) {
-            VStack(spacing: 0) {
-                HStack(spacing: 12) {
-                    settingsRowLabel(
-                        title: "Interaction Sounds",
-                        subtitle: "Live-synthesized Cuelume acoustics paired with trackpad haptics"
-                    )
-                    Spacer()
-                    Toggle(
-                        "",
-                        isOn: Binding(
-                            get: { state.soundEnabled },
-                            set: { enabled in
-                                HapticsEngine.lightTap()
-                                state.setSoundEnabled(enabled)
-                            }
-                        )
-                    )
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-
-                Divider().padding(.leading, 14)
-
-                HStack(spacing: 12) {
-                    settingsRowLabel(
-                        title: "Sound Material",
-                        subtitle: "Same 14 interface cues rendered in different physical materials"
-                    )
-                    Spacer()
-                    HStack(spacing: 5) {
-                        ForEach(CuelumeTheme.allCases) { theme in
-                            soundThemePill(theme)
-                        }
-                    }
-                    .opacity(state.soundEnabled ? 1.0 : 0.48)
-                    .disabled(!state.soundEnabled)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-
-                Divider().padding(.leading, 14)
-
-                HStack(spacing: 12) {
-                    settingsRowLabel(
-                        title: "Volume",
-                        subtitle: "\(Int((state.soundVolume * 100).rounded()))%"
-                    )
-                    Spacer()
-                    Image(systemName: "speaker.fill")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                    Slider(
-                        value: Binding(
-                            get: { state.soundVolume },
-                            set: { state.setSoundVolume($0) }
-                        ),
-                        in: 0.0...1.0,
-                        onEditingChanged: { editing in
-                            if !editing && state.soundEnabled {
-                                HapticsEngine.selection()
-                                CuelumeEngine.shared.play(.select, options: CuelumePlayOptions(emphasis: .subtle))
-                            }
-                        }
-                    )
-                    .frame(width: 155)
-                    .disabled(!state.soundEnabled)
-                    Image(systemName: "speaker.wave.2.fill")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-            }
-        }
-    }
-
-    private func soundThemePill(_ theme: CuelumeTheme) -> some View {
-        let isSelected = state.soundTheme == theme
-        return Button {
-            HapticsEngine.lightTap()
-            withAnimation(MotionCurves.resolved(MotionCurves.out, reduceMotion: reduceMotion)) {
-                state.setSoundTheme(theme, preview: true)
-            }
-        } label: {
-            Text(theme.title)
-                .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background {
-                    if isSelected {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(Color.accentColor)
-                            .matchedGeometryEffect(id: "activeSoundThemePill", in: themeNamespace)
-                    } else {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(Color.primary.opacity(0.06))
-                    }
-                }
-                .foregroundStyle(isSelected ? Color.white : Color.primary)
-                .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        }
-        .buttonStyle(HoverButtonStyle(cornerRadius: 6, hoverOpacity: isSelected ? 0 : 0.08))
-        .help(theme.subtitle)
-    }
-
-    // MARK: - Languages Page
-
-    private var languagesPage: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .top) {
-                    pageHeader(
-                        title: "Response Languages",
-                        subtitle: "Selected languages appear as quick-switch pills (EN, PR, VI…) at the bottom of the Hover bar."
-                    )
-                    Spacer()
-                    if !state.responseLanguages.isEmpty {
-                        Button {
-                            state.saveResponseLanguages([])
-                        } label: {
-                            Text("Clear All")
-                                .font(.system(size: 11, weight: .medium))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-
-                settingsSection(
-                    title: "Available Languages",
-                    footer: "Changes take effect immediately. Click any language badge in the Hover bar to force responses in that language."
-                ) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 8) {
-                            Image(systemName: state.responseLanguages.isEmpty ? "text.bubble" : "checkmark.circle.fill")
-                                .font(.system(size: 12))
-                                .foregroundStyle(state.responseLanguages.isEmpty ? Color.secondary : Color.accentColor)
-                            Text(languageSummaryText)
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                        }
-
-                        LazyVGrid(
-                            columns: [
-                                GridItem(.flexible(), spacing: 8),
-                                GridItem(.flexible(), spacing: 8),
-                                GridItem(.flexible(), spacing: 8)
-                            ],
-                            spacing: 8
-                        ) {
-                            ForEach(AIResponseLanguage.allCases) { language in
-                                languageToggleButton(for: language)
+                        let cloudProviders = AIProvider.allCases.filter(\.requiresAPIKey)
+                        ForEach(Array(cloudProviders.enumerated()), id: \.element.id) { idx, item in
+                            providerKeyRow(for: item)
+                            if idx < cloudProviders.count - 1 {
+                                Divider().padding(.leading, 14)
                             }
                         }
                     }
-                    .padding(14)
                 }
+
+                LocalServerSettingsSection(state: state)
             }
-            .padding(22)
+            .padding(20)
         }
     }
 
     private func providerPill(_ provider: AIProvider) -> some View {
         let isSelected = state.provider == provider
         let hasKey = state.configuredProviders.contains(provider)
-
         return Button {
-            if !isSelected {
-                let all = AIProvider.allCases
-                let prevIdx = all.firstIndex(of: state.provider) ?? 0
-                let nextIdx = all.firstIndex(of: provider) ?? 0
-                HapticsEngine.lightTap()
-                CuelumeEngine.shared.play(
-                    .select,
-                    options: CuelumePlayOptions(direction: nextIdx > prevIdx ? .forward : .back)
-                )
-            }
+            if !isSelected { HapticsEngine.lightTap() }
             withAnimation(MotionCurves.resolved(MotionCurves.out, reduceMotion: reduceMotion)) {
                 state.setProvider(provider)
             }
@@ -582,7 +591,7 @@ struct SettingsView: View {
                 Text(provider.title)
                     .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 9)
             .padding(.vertical, 5)
             .background {
                 if isSelected {
@@ -608,37 +617,16 @@ struct SettingsView: View {
         let isRevealed = revealedProviders.contains(provider)
 
         return HStack(spacing: 10) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(providerColor(for: provider).opacity(0.16))
-                Image(systemName: provider.symbol)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(providerColor(for: provider))
-            }
-            .frame(width: 24, height: 24)
-
             VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 5) {
-                    Text(provider.title)
-                        .font(.system(size: 12, weight: .medium))
-                    if state.provider == provider {
-                        Text("Active")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(Color.accentColor)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(Color.accentColor.opacity(0.14), in: Capsule())
-                    }
-                }
-
-                Text(keyStatus[provider] ?? (isConfigured ? "Configured · \(provider.endpointHost)" : provider.endpointHost))
+                Text(provider.title).font(.system(size: 12, weight: .medium))
+                Text(keyStatus[provider] ?? (isConfigured ? "Configured" : provider.endpointHost))
                     .font(.system(size: 10))
                     .foregroundStyle(isConfigured ? Color.green : Color.secondary)
                     .lineLimit(1)
             }
-            .frame(width: 136, alignment: .leading)
+            .frame(width: 112, alignment: .leading)
 
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 Group {
                     if isRevealed {
                         TextField(provider.keyPlaceholder, text: apiKeyBinding(for: provider))
@@ -647,575 +635,72 @@ struct SettingsView: View {
                     }
                 }
                 .textFieldStyle(.plain)
-                .font(.system(size: 12, design: .monospaced))
-                .onSubmit {
-                    saveKey(for: provider)
-                }
+                .font(.system(size: 11.5, design: .monospaced))
+                .onSubmit { saveKey(for: provider) }
 
                 Button {
-                    if isRevealed {
-                        revealedProviders.remove(provider)
-                    } else {
-                        revealedProviders.insert(provider)
-                    }
+                    if isRevealed { revealedProviders.remove(provider) } else { revealedProviders.insert(provider) }
                 } label: {
                     Image(systemName: isRevealed ? "eye.slash" : "eye")
-                        .font(.system(size: 11))
+                        .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
-                        .frame(width: 20, height: 20)
                 }
                 .buttonStyle(.plain)
-                .help(isRevealed ? "Hide API Key" : "Show API Key")
-
-                if !currentDraft.isEmpty {
-                    Button {
-                        apiKeys[provider] = ""
-                        saveKey(for: provider)
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 18, height: 18)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Clear API Key")
-                }
             }
-            .padding(.horizontal, 9)
+            .padding(.horizontal, 8)
             .padding(.vertical, 5)
-            .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(Color.primary.opacity(0.05))
-            )
+            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
             )
 
             Button {
                 saveKey(for: provider)
             } label: {
-                let isJustSaved = recentlySavedProvider == provider
-                HStack(spacing: 4) {
-                    if isJustSaved {
-                        AnimatedStrokeCheckmark(isChecked: true, size: 9.5, lineWidth: 1.6)
-                    }
-                    Text(hasUnsavedChange ? "Save" : (isConfigured ? "Saved" : "Save"))
-                        .font(.system(size: 11, weight: .medium))
-                }
-                .frame(width: isJustSaved ? 62 : 52, height: 25)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(hasUnsavedChange ? Color.accentColor : Color.primary.opacity(0.07))
-                )
-                .foregroundStyle(hasUnsavedChange ? Color.white : (isJustSaved ? Color(red: 0.30, green: 0.85, blue: 0.52) : Color.secondary))
-                .animation(MotionCurves.resolved(MotionCurves.outFast, reduceMotion: reduceMotion), value: isJustSaved)
-            }
-            .buttonStyle(HoverButtonStyle(cornerRadius: 6, hoverOpacity: 0.10))
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-    }
-
-    private func languageToggleButton(for language: AIResponseLanguage) -> some View {
-        let isSelected = state.responseLanguages.contains(language)
-        return Button {
-            var updated = Set(state.responseLanguages)
-            if isSelected {
-                HapticsEngine.lightTap()
-                CuelumeEngine.shared.play(.toggle, options: CuelumePlayOptions(emphasis: .subtle, direction: .back))
-                updated.remove(language)
-            } else {
-                HapticsEngine.mediumTap()
-                CuelumeEngine.shared.play(.toggle, options: CuelumePlayOptions(emphasis: .subtle, direction: .forward))
-                updated.insert(language)
-            }
-            withAnimation(MotionCurves.resolved(MotionCurves.overshoot, reduceMotion: reduceMotion)) {
-                state.saveResponseLanguages(updated)
-            }
-        } label: {
-            HStack(spacing: 7) {
-                Text(language.code)
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .frame(width: 24, height: 19)
+                Text(recentlySavedProvider == provider ? "Saved" : "Save")
+                    .font(.system(size: 11, weight: .medium))
+                    .frame(width: 52, height: 26)
                     .background(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(isSelected ? Color.accentColor : Color.primary.opacity(0.08))
+                        hasUnsavedChange ? Color.accentColor : Color.primary.opacity(0.07),
+                        in: RoundedRectangle(cornerRadius: 6, style: .continuous)
                     )
-                    .foregroundStyle(isSelected ? Color.white : Color.secondary)
-
-                Text(language.name)
-                    .font(.system(size: 11.5, weight: isSelected ? .medium : .regular))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-
-                Spacer(minLength: 2)
-
-                ZStack {
-                    Circle()
-                        .strokeBorder(
-                            isSelected ? Color.accentColor : Color.secondary.opacity(0.38),
-                            lineWidth: 1.25
-                        )
-                        .background(
-                            Circle().fill(isSelected ? Color.accentColor.opacity(0.18) : Color.clear)
-                        )
-                        .frame(width: 14, height: 14)
-
-                    AnimatedStrokeCheckmark(
-                        isChecked: isSelected,
-                        size: 8.5,
-                        lineWidth: 1.55,
-                        color: Color.accentColor
-                    )
-                    .opacity(isSelected ? 1 : 0)
-                }
-                .scaleEffect(isSelected || reduceMotion ? 1.0 : 0.92)
+                    .foregroundStyle(hasUnsavedChange ? Color.white : Color.secondary)
             }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 7)
-            .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(isSelected ? Color.accentColor.opacity(0.11) : Color.primary.opacity(0.035))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(
-                        isSelected ? Color.accentColor.opacity(0.35) : Color.primary.opacity(0.06),
-                        lineWidth: 1
-                    )
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-        }
-        .buttonStyle(HoverButtonStyle(cornerRadius: 7, hoverOpacity: 0.06))
-    }
-
-    private var languageSummaryText: String {
-        if state.responseLanguages.isEmpty {
-            return "No language filter enabled — AI responds in the language of your prompt."
-        }
-        let names = state.responseLanguages.map { "\($0.name) (\($0.code))" }.joined(separator: ", ")
-        return "Shown in bottom bar: \(names)"
-    }
-
-    private func shortcutRow(title: String, shortcut: String) -> some View {
-        HStack {
-            Text(title)
-                .font(.system(size: 12))
-                .foregroundStyle(.primary)
-            Spacer()
-            Text(shortcut)
-                .font(.system(size: 11, weight: .medium, design: .rounded))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .buttonStyle(.plain)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
     }
 
-    // MARK: - Prompts Page
-
-    private var promptsPage: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 12) {
-                pageHeader(
-                    title: "Prompt Tabs",
-                    subtitle: "Customize the action tabs in the Hover bar. Right-click any tab for quick edits."
-                )
-                Spacer()
-                HStack(spacing: 8) {
-                    Button {
-                        CuelumeEngine.shared.play(.warning, options: CuelumePlayOptions(emphasis: .subtle))
-                        showResetConfirmation = true
-                    } label: {
-                        Text("Reset Defaults")
-                            .font(.system(size: 11, weight: .medium))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        HapticsEngine.mediumTap()
-                        CuelumeEngine.shared.play(.tap)
-                        withAnimation(MotionCurves.resolved(MotionCurves.out, reduceMotion: reduceMotion)) {
-                            let created = state.addPrompt()
-                            selectedID = created.id
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "plus")
-                                .font(.system(size: 10, weight: .bold))
-                            Text("New Tab")
-                                .font(.system(size: 11, weight: .semibold))
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        .foregroundStyle(.white)
-                    }
-                    .buttonStyle(HoverButtonStyle(cornerRadius: 6, hoverOpacity: 0.14))
-                }
-            }
-
-            HStack(alignment: .top, spacing: 14) {
-                promptListColumn
-                promptEditorColumn
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .padding(22)
-        .confirmationDialog(
-            "Reset all prompt tabs to the built-in defaults?",
-            isPresented: $showResetConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button("Reset to Defaults", role: .destructive) {
-                HapticsEngine.mediumTap()
-                CuelumeEngine.shared.play(.success, options: CuelumePlayOptions(emphasis: .subtle))
-                withAnimation(MotionCurves.resolved(MotionCurves.out, reduceMotion: reduceMotion)) {
-                    state.resetPrompts()
-                    selectedID = state.selectedPromptID
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Custom prompt tabs and edits will be replaced by Ask, Simplify, Polish, and Summarize.")
-        }
-    }
-
-    private var promptListColumn: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(spacing: 4) {
-                    ForEach(state.prompts) { prompt in
-                        DisintegratingRowContainer(
-                            isDeleting: deletingPromptIDs.contains(prompt.id),
-                            onFinishDelete: {
-                                deletingPromptIDs.remove(prompt.id)
-                                state.deletePrompt(prompt.id)
-                                selectedID = state.selectedPromptID
-                            }
-                        ) {
-                            promptSidebarItem(prompt)
-                        }
-                    }
-                }
-                .padding(8)
-            }
-
-            Divider()
-
-            HStack(spacing: 6) {
-                Button {
-                    HapticsEngine.mediumTap()
-                    CuelumeEngine.shared.play(.tap)
-                    withAnimation(MotionCurves.resolved(MotionCurves.out, reduceMotion: reduceMotion)) {
-                        let created = state.addPrompt()
-                        selectedID = created.id
-                    }
-                } label: {
-                    Label("Add", systemImage: "plus")
-                        .font(.system(size: 11, weight: .medium))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                }
-                .buttonStyle(HoverButtonStyle(cornerRadius: 5, hoverOpacity: 0.08))
-                .foregroundStyle(.secondary)
-
-                Spacer()
-
-                if let targetID = selectedID ?? state.prompts.first?.id, state.prompts.count > 1 {
-                    Button {
-                        guard !deletingPromptIDs.contains(targetID) else { return }
-                        deletingPromptIDs.insert(targetID)
-                    } label: {
-                        Image(systemName: "trash")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.red.opacity(0.85))
-                            .frame(width: 24, height: 22)
-                    }
-                    .buttonStyle(HoverButtonStyle(cornerRadius: 5, hoverOpacity: 0.09))
-                    .help("Delete selected prompt tab")
-                }
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-        }
-        .frame(width: 176)
-        .frame(maxHeight: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.primary.opacity(0.035))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.07), lineWidth: 1)
+    private func apiKeyBinding(for provider: AIProvider) -> Binding<String> {
+        Binding(
+            get: { apiKeys[provider] ?? "" },
+            set: { apiKeys[provider] = $0 }
         )
     }
 
-    private func promptSidebarItem(_ prompt: PromptTab) -> some View {
-        let currentSelection = selectedID ?? state.selectedPromptID
-        let isSelected = currentSelection == prompt.id
-        let isActiveInComposer = state.selectedPromptID == prompt.id
-        let isHovered = hoveredPromptID == prompt.id
-        let isDraggingThis = draggingPromptID == prompt.id
-        let isSiblingDragging = draggingPromptID != nil && !isDraggingThis
-        let canReorder = state.prompts.count > 1
-
-        return HStack(spacing: 7) {
-            Image(systemName: prompt.symbol.isEmpty ? "sparkles" : prompt.symbol)
-                .font(.system(size: 11, weight: .medium))
-                .frame(width: 20, height: 20)
-                .background(
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .fill(isSelected ? Color.white.opacity(0.2) : Color.primary.opacity(0.07))
-                )
-
-            Text(prompt.name.isEmpty ? "Untitled" : prompt.name)
-                .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
-                .lineLimit(1)
-
-            Spacer(minLength: 2)
-
-            // Progressive disclosure: drag grip & inline delete glide out smoothly on hover
-            HStack(spacing: 4) {
-                if state.prompts.count > 1 {
-                    Button {
-                        guard !deletingPromptIDs.contains(prompt.id) else { return }
-                        deletingPromptIDs.insert(prompt.id)
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 8.5, weight: .bold))
-                            .frame(width: 16, height: 16)
-                            .foregroundStyle(isSelected ? Color.white.opacity(0.85) : Color.secondary)
-                    }
-                    .buttonStyle(HoverButtonStyle(cornerRadius: 4, hoverOpacity: 0.14))
-                    .help("Remove tab")
-                }
-
-                if canReorder {
-                    Image(systemName: "line.3.horizontal")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(isSelected ? Color.white.opacity(0.75) : Color.secondary.opacity(0.7))
-                        .frame(width: 12)
-                }
+    private func saveKey(for provider: AIProvider) {
+        let draft = (apiKeys[provider] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            try state.saveAPIKey(draft, for: provider)
+            apiKeys[provider] = draft
+            keyStatus[provider] = draft.isEmpty ? "Removed" : "Saved"
+            recentlySavedProvider = provider
+            HapticsEngine.lightTap()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                if recentlySavedProvider == provider { recentlySavedProvider = nil }
+                keyStatus.removeValue(forKey: provider)
             }
-            .frame(maxWidth: (isHovered || isDraggingThis) ? 34 : 0, alignment: .trailing)
-            .opacity((isHovered || isDraggingThis) ? 1 : 0)
-            .clipped()
-
-            if isActiveInComposer && !isHovered && !isDraggingThis {
-                Circle()
-                    .fill(isSelected ? Color.white : Color.accentColor)
-                    .frame(width: 6, height: 6)
-                    .transition(.scale.combined(with: .opacity))
-            }
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .background {
-            if isDraggingThis {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(isSelected ? Color.accentColor.opacity(0.88) : Color.primary.opacity(0.09))
-                    }
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.24), lineWidth: 0.9)
-                    }
-            } else {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(isSelected ? Color.accentColor : (isHovered ? Color.primary.opacity(0.055) : Color.clear))
-            }
-        }
-        .foregroundStyle(isSelected ? Color.white : Color.primary)
-        .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-        .scaleEffect(
-            reduceMotion
-                ? 1.0
-                : (isDraggingThis ? 1.015 : (isSiblingDragging ? 0.994 : 1.0))
-        )
-        .opacity(isSiblingDragging ? 0.82 : 1.0)
-        .shadow(
-            color: .black.opacity(isDraggingThis ? 0.24 : 0),
-            radius: isDraggingThis ? 8 : 0,
-            x: 0,
-            y: isDraggingThis ? 3 : 0
-        )
-        // Strict vertical axis lock: x is locked to 0 to eliminate horizontal wobble
-        .offset(x: 0, y: isDraggingThis ? draggingPromptOffsetY : 0)
-        .zIndex(isDraggingThis ? 20 : 0)
-        .animation(MotionCurves.resolved(MotionCurves.outFast, reduceMotion: reduceMotion), value: isHovered)
-        .animation(MotionCurves.resolved(MotionCurves.out, reduceMotion: reduceMotion), value: isDraggingThis)
-        .onHover { hovering in
-            if hovering {
-                hoveredPromptID = prompt.id
-            } else if hoveredPromptID == prompt.id {
-                hoveredPromptID = nil
-            }
-        }
-        .onTapGesture {
-            if currentSelection != prompt.id {
-                HapticsEngine.lightTap()
-            }
-            withAnimation(MotionCurves.resolved(MotionCurves.outFast, reduceMotion: reduceMotion)) {
-                selectedID = prompt.id
-                state.selectPrompt(prompt.id)
-            }
-        }
-        .gesture(
-            DragGesture(minimumDistance: 4)
-                .onChanged { value in
-                    guard canReorder else { return }
-                    if draggingPromptID == nil {
-                        draggingPromptID = prompt.id
-                        selectedID = prompt.id
-                        state.selectPrompt(prompt.id)
-                        draggingPromptOffsetY = 0
-                        dragPromptCompensationY = 0
-                        HapticsEngine.mediumTap()
-                    }
-                    guard draggingPromptID == prompt.id else { return }
-                    handleVerticalPromptDrag(promptID: prompt.id, rawDeltaY: value.translation.height)
-                }
-                .onEnded { _ in
-                    guard draggingPromptID == prompt.id else { return }
-                    HapticsEngine.lightTap()
-                    withAnimation(MotionCurves.resolved(MotionCurves.out, reduceMotion: reduceMotion)) {
-                        draggingPromptID = nil
-                        draggingPromptOffsetY = 0
-                        dragPromptCompensationY = 0
-                    }
-                }
-        )
-    }
-
-    private func handleVerticalPromptDrag(promptID: UUID, rawDeltaY: CGFloat) {
-        guard let currentIndex = state.prompts.firstIndex(where: { $0.id == promptID }) else { return }
-        var effectiveY = rawDeltaY - dragPromptCompensationY
-        let rowStride: CGFloat = 36
-
-        if effectiveY > rowStride * 0.52, currentIndex + 1 < state.prompts.count {
-            withAnimation(MotionCurves.resolved(MotionCurves.out, reduceMotion: reduceMotion)) {
-                _ = state.movePrompt(id: promptID, toIndex: currentIndex + 1)
-            }
-            dragPromptCompensationY += rowStride
-            effectiveY -= rowStride
-            HapticsEngine.selection()
-            CuelumeEngine.shared.play(.select, options: CuelumePlayOptions(emphasis: .subtle, direction: .forward))
-        } else if effectiveY < -rowStride * 0.52, currentIndex - 1 >= 0 {
-            withAnimation(MotionCurves.resolved(MotionCurves.out, reduceMotion: reduceMotion)) {
-                _ = state.movePrompt(id: promptID, toIndex: currentIndex - 1)
-            }
-            dragPromptCompensationY -= rowStride
-            effectiveY += rowStride
-            HapticsEngine.selection()
-            CuelumeEngine.shared.play(.select, options: CuelumePlayOptions(emphasis: .subtle, direction: .back))
-        }
-
-        draggingPromptOffsetY = effectiveY
-    }
-
-    @ViewBuilder
-    private var promptEditorColumn: some View {
-        if let id = selectedID ?? state.prompts.first?.id,
-           let prompt = state.prompts.first(where: { $0.id == id }) {
-            VStack(alignment: .leading, spacing: 12) {
-                settingsSection(title: "Tab Identity") {
-                    VStack(spacing: 0) {
-                        HStack(spacing: 12) {
-                            Text("Name")
-                                .font(.system(size: 12, weight: .medium))
-                                .frame(width: 52, alignment: .leading)
-
-                            TextField("Tab title", text: binding(for: prompt, keyPath: \.name))
-                                .textFieldStyle(.plain)
-                                .font(.system(size: 12))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 5)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                        .fill(Color.primary.opacity(0.05))
-                                )
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 9)
-
-                        Divider().padding(.leading, 12)
-
-                        HStack(spacing: 12) {
-                            Text("Icon")
-                                .font(.system(size: 12, weight: .medium))
-                                .frame(width: 52, alignment: .leading)
-
-                            HStack(spacing: 5) {
-                                ForEach(Self.presetSymbols, id: \.self) { symbol in
-                                    let isCurrent = prompt.symbol == symbol
-                                    Button {
-                                        if !isCurrent {
-                                            HapticsEngine.lightTap()
-                                            CuelumeEngine.shared.play(.select, options: CuelumePlayOptions(emphasis: .subtle))
-                                        }
-                                        withAnimation(MotionCurves.resolved(MotionCurves.overshoot, reduceMotion: reduceMotion)) {
-                                            var updated = prompt
-                                            updated.symbol = symbol
-                                            state.updatePrompt(updated)
-                                        }
-                                    } label: {
-                                        Image(systemName: symbol)
-                                            .font(.system(size: 11, weight: .medium))
-                                            .frame(width: 24, height: 22)
-                                            .background(
-                                                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                                    .fill(isCurrent ? Color.accentColor : Color.primary.opacity(0.06))
-                                            )
-                                            .foregroundStyle(isCurrent ? Color.white : Color.primary)
-                                            .scaleEffect(isCurrent && !reduceMotion ? 1.05 : 1.0)
-                                    }
-                                    .buttonStyle(HoverButtonStyle(cornerRadius: 5, hoverOpacity: isCurrent ? 0 : 0.08))
-                                }
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 9)
-                    }
-                }
-
-                settingsSection(
-                    title: "System Instructions",
-                    footer: "Sent as the system prompt whenever \(prompt.name.isEmpty ? "this tab" : "\"\(prompt.name)\"") is selected."
-                ) {
-                    TextEditor(text: binding(for: prompt, keyPath: \.prompt))
-                        .font(.system(size: 12.5))
-                        .scrollContentBackground(.hidden)
-                        .padding(10)
-                        .frame(maxWidth: .infinity, minHeight: 195, maxHeight: .infinity)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        } else {
-            Text("Select a prompt tab to edit.")
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } catch {
+            keyStatus[provider] = error.localizedDescription
         }
     }
-
-    // MARK: - Reusable Apple Settings Components
 
     private func pageHeader(title: String, subtitle: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title)
-                .font(.system(size: 18, weight: .semibold))
-            Text(subtitle)
-                .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
+            Text(title).font(.system(size: 17, weight: .semibold))
+            Text(subtitle).font(.system(size: 11.5)).foregroundStyle(.secondary)
         }
     }
 
@@ -1226,92 +711,33 @@ struct SettingsView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.system(size: 11.5, weight: .semibold))
+                .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
-                .padding(.leading, 2)
+                .padding(.leading, 4)
 
             content()
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(Color.primary.opacity(0.035))
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.075), lineWidth: 1)
+                        .strokeBorder(Color.primary.opacity(0.07), lineWidth: 1)
                 )
 
             if let footer {
                 Text(footer)
                     .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
-                    .padding(.leading, 2)
+                    .foregroundStyle(.tertiary)
+                    .padding(.leading, 4)
             }
         }
     }
 
     private func settingsRowLabel(title: String, subtitle: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(title)
-                .font(.system(size: 12.5, weight: .medium))
-            Text(subtitle)
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
+            Text(title).font(.system(size: 12.5, weight: .medium))
+            Text(subtitle).font(.system(size: 10.5)).foregroundStyle(.secondary)
         }
-    }
-
-    private func providerColor(for provider: AIProvider) -> Color {
-        switch provider {
-        case .openAI: return Color(nsColor: .systemGreen)
-        case .anthropic: return Color(nsColor: .systemOrange)
-        case .groq: return Color(nsColor: .systemPink)
-        case .gemini: return Color(nsColor: .systemBlue)
-        }
-    }
-
-    // MARK: - Actions & Bindings
-
-    private func apiKeyBinding(for provider: AIProvider) -> Binding<String> {
-        Binding(
-            get: { apiKeys[provider] ?? "" },
-            set: { newValue in
-                apiKeys[provider] = newValue
-                keyStatus[provider] = nil
-            }
-        )
-    }
-
-    private func saveKey(for provider: AIProvider) {
-        let key = apiKeys[provider] ?? ""
-        do {
-            try state.saveAPIKey(key, for: provider)
-            let cleaned = key.trimmingCharacters(in: .whitespacesAndNewlines)
-            apiKeys[provider] = cleaned
-            keyStatus[provider] = cleaned.isEmpty ? "Removed · \(provider.endpointHost)" : "Saved · \(provider.endpointHost)"
-            HapticsEngine.mediumTap()
-            CuelumeEngine.shared.play(.success, options: CuelumePlayOptions(emphasis: .subtle))
-            recentlySavedProvider = provider
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
-                if recentlySavedProvider == provider {
-                    recentlySavedProvider = nil
-                }
-            }
-        } catch {
-            keyStatus[provider] = error.localizedDescription
-            CuelumeEngine.shared.play(.error)
-        }
-    }
-
-    private func binding(for prompt: PromptTab, keyPath: WritableKeyPath<PromptTab, String>) -> Binding<String> {
-        Binding(
-            get: {
-                state.prompts.first(where: { $0.id == prompt.id })?[keyPath: keyPath] ?? prompt[keyPath: keyPath]
-            },
-            set: { newValue in
-                var updated = state.prompts.first(where: { $0.id == prompt.id }) ?? prompt
-                updated[keyPath: keyPath] = newValue
-                state.updatePrompt(updated)
-            }
-        )
     }
 }

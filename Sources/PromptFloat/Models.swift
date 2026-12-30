@@ -1,61 +1,8 @@
 import Foundation
 
-struct PromptTab: Codable, Identifiable, Equatable, Sendable {
-    static let placeholderName = "New prompt"
-    static let placeholderSymbol = "sparkle"
-    static let placeholderInstructions = "Describe how the AI should handle text in this tab."
-
-    var id: UUID
-    var name: String
-    var symbol: String
-    var prompt: String
-
-    init(id: UUID = UUID(), name: String, symbol: String, prompt: String) {
-        self.id = id
-        self.name = name
-        self.symbol = symbol
-        self.prompt = prompt
-    }
-
-    var isUntouchedPlaceholder: Bool {
-        name == Self.placeholderName
-            && prompt == Self.placeholderInstructions
-    }
-
-    static let defaults: [PromptTab] = [
-        PromptTab(
-            name: "Ask",
-            symbol: "sparkles",
-            prompt: "Answer the user's request clearly and directly. Preserve important nuance and state uncertainty when needed."
-        ),
-        PromptTab(
-            name: "Simplify",
-            symbol: "wand.and.stars",
-            prompt: "Rewrite the supplied text in plain, simple language. Preserve its meaning and important details. Return only the rewritten text."
-        ),
-        PromptTab(
-            name: "Polish",
-            symbol: "pencil.and.outline",
-            prompt: "Rewrite the supplied text so it is fluent, concise, and natural. Preserve the original meaning and tone. Return only the improved text."
-        ),
-        PromptTab(
-            name: "Summarize",
-            symbol: "list.bullet.rectangle",
-            prompt: "Summarize the supplied content. Lead with the central point, then include only the details needed to understand it."
-        )
-    ]
-}
-
-struct QuickNoteItem: Codable, Identifiable, Equatable, Sendable {
-    var id: UUID
-    var text: String
-    var createdAt: Date
-
-    init(id: UUID = UUID(), text: String, createdAt: Date = Date()) {
-        self.id = id
-        self.text = text
-        self.createdAt = createdAt
-    }
+enum AppMode: String, Codable, Sendable, Equatable {
+    case translate
+    case ask
 }
 
 struct ImageAttachment: Identifiable, Equatable {
@@ -80,8 +27,6 @@ struct ChatMessage: Identifiable {
     let role: ChatRole
     let text: String
     let attachments: [ImageAttachment]
-    let promptID: UUID?
-    let promptName: String?
     let provider: AIProvider?
 
     init(
@@ -89,16 +34,12 @@ struct ChatMessage: Identifiable {
         role: ChatRole,
         text: String,
         attachments: [ImageAttachment] = [],
-        promptID: UUID? = nil,
-        promptName: String? = nil,
         provider: AIProvider? = nil
     ) {
         self.id = id
         self.role = role
         self.text = text
         self.attachments = attachments
-        self.promptID = promptID
-        self.promptName = promptName
         self.provider = provider
     }
 }
@@ -125,6 +66,16 @@ enum AIResponseLanguage: String, CaseIterable, Codable, Identifiable, Sendable {
     case turkish
     case italian
     case hindi
+    case dutch
+    case polish
+    case ukrainian
+    case hebrew
+    case thai
+    case indonesian
+    case swedish
+    case greek
+    case czech
+    case romanian
 
     var id: String { rawValue }
 
@@ -145,6 +96,16 @@ enum AIResponseLanguage: String, CaseIterable, Codable, Identifiable, Sendable {
         case .turkish: return "TR"
         case .italian: return "IT"
         case .hindi: return "HI"
+        case .dutch: return "NL"
+        case .polish: return "PL"
+        case .ukrainian: return "UK"
+        case .hebrew: return "HE"
+        case .thai: return "TH"
+        case .indonesian: return "ID"
+        case .swedish: return "SV"
+        case .greek: return "EL"
+        case .czech: return "CS"
+        case .romanian: return "RO"
         }
     }
 
@@ -165,6 +126,16 @@ enum AIResponseLanguage: String, CaseIterable, Codable, Identifiable, Sendable {
         case .turkish: return "Turkish"
         case .italian: return "Italian"
         case .hindi: return "Hindi"
+        case .dutch: return "Dutch"
+        case .polish: return "Polish"
+        case .ukrainian: return "Ukrainian"
+        case .hebrew: return "Hebrew"
+        case .thai: return "Thai"
+        case .indonesian: return "Indonesian"
+        case .swedish: return "Swedish"
+        case .greek: return "Greek"
+        case .czech: return "Czech"
+        case .romanian: return "Romanian"
         }
     }
 
@@ -179,6 +150,158 @@ enum AIResponseLanguage: String, CaseIterable, Codable, Identifiable, Sendable {
     var outputInstruction: String {
         "Write the entire final user-facing response in \(instructionName). Preserve code, identifiers, URLs, product names, and other tokens that should not be translated."
     }
+
+    /// ISO 639-1 code matching TinyTranslate's `.ttpack` filenames.
+    var isoCode: String {
+        switch self {
+        case .english: return "en"
+        case .persian: return "fa"
+        case .vietnamese: return "vi"
+        case .spanish: return "es"
+        case .french: return "fr"
+        case .german: return "de"
+        case .arabic: return "ar"
+        case .chinese: return "zh"
+        case .japanese: return "ja"
+        case .korean: return "ko"
+        case .russian: return "ru"
+        case .portuguese: return "pt"
+        case .turkish: return "tr"
+        case .italian: return "it"
+        case .hindi: return "hi"
+        case .dutch: return "nl"
+        case .polish: return "pl"
+        case .ukrainian: return "uk"
+        case .hebrew: return "he"
+        case .thai: return "th"
+        case .indonesian: return "id"
+        case .swedish: return "sv"
+        case .greek: return "el"
+        case .czech: return "cs"
+        case .romanian: return "ro"
+        }
+    }
+
+    var nativeName: String {
+        switch self {
+        case .english: return "English"
+        case .persian: return "فارسی"
+        case .vietnamese: return "Tiếng Việt"
+        case .spanish: return "Español"
+        case .french: return "Français"
+        case .german: return "Deutsch"
+        case .arabic: return "العربية"
+        case .chinese: return "中文"
+        case .japanese: return "日本語"
+        case .korean: return "한국어"
+        case .russian: return "Русский"
+        case .portuguese: return "Português"
+        case .turkish: return "Türkçe"
+        case .italian: return "Italiano"
+        case .hindi: return "हिन्दी"
+        case .dutch: return "Nederlands"
+        case .polish: return "Polski"
+        case .ukrainian: return "Українська"
+        case .hebrew: return "עברית"
+        case .thai: return "ไทย"
+        case .indonesian: return "Bahasa Indonesia"
+        case .swedish: return "Svenska"
+        case .greek: return "Ελληνικά"
+        case .czech: return "Čeština"
+        case .romanian: return "Română"
+        }
+    }
+
+    var isRTL: Bool {
+        self == .persian || self == .arabic || self == .hebrew
+    }
+
+    /// Languages whose TinyTranslate packs are bundled with Hover.app.
+    var isBundledOfflineTranslation: Bool {
+        self == .english || self == .persian || self == .vietnamese
+    }
+
+    static func fromISOCode(_ iso: String) -> AIResponseLanguage? {
+        allCases.first { $0.isoCode == iso.lowercased() }
+    }
+}
+
+enum TranslationTone: String, CaseIterable, Codable, Identifiable, Sendable {
+    case auto
+    case casual
+    case formal
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .auto: return "Auto"
+        case .casual: return "Casual"
+        case .formal: return "Formal"
+        }
+    }
+
+    /// Matches `TINYTRANSLATE_CTRL_*` bitmask in `tinytranslate.h`.
+    var controlMask: UInt16 {
+        switch self {
+        case .auto: return 0
+        case .casual: return 1 << 1   // TINYTRANSLATE_CTRL_INFORMAL
+        case .formal: return 1 << 2   // TINYTRANSLATE_CTRL_FORMAL
+        }
+    }
+}
+
+enum TranslationSourceSelection: Equatable, Hashable, Sendable {
+    case auto
+    case language(AIResponseLanguage)
+
+    var storageValue: String {
+        switch self {
+        case .auto: return "auto"
+        case .language(let lang): return lang.rawValue
+        }
+    }
+
+    init(storageValue: String?) {
+        guard let storageValue, storageValue != "auto",
+              let lang = AIResponseLanguage(rawValue: storageValue) else {
+            self = .auto
+            return
+        }
+        self = .language(lang)
+    }
+}
+
+struct TranslationResult: Sendable, Equatable {
+    let sourceText: String
+    let translatedText: String
+    let sourceLanguage: AIResponseLanguage?
+    let targetLanguage: AIResponseLanguage?
+    let tone: TranslationTone
+    let isStreaming: Bool
+    let durationMs: Int?
+    let missingLanguages: [AIResponseLanguage]
+    let errorMessage: String?
+    var origin: TranslationOrigin = .offline
+    var isRefiningWithAI: Bool = false
+    var enrichment: TranslationEnrichment? = nil
+    var isLoadingEnrichment: Bool = false
+    var backTranslation: String? = nil
+    var isLoadingBackTranslation: Bool = false
+    var dictionaryEntry: DictionaryEntry? = nil
+    var appContext: FrontmostAppContext? = nil
+
+    static let empty = TranslationResult(
+        sourceText: "",
+        translatedText: "",
+        sourceLanguage: nil,
+        targetLanguage: nil,
+        tone: .auto,
+        isStreaming: false,
+        durationMs: nil,
+        missingLanguages: [],
+        errorMessage: nil
+    )
 }
 
 enum AIProvider: String, CaseIterable, Codable, Identifiable, Sendable {
@@ -186,8 +309,13 @@ enum AIProvider: String, CaseIterable, Codable, Identifiable, Sendable {
     case anthropic
     case groq
     case gemini
+    case local
 
     var id: String { rawValue }
+
+    var requiresAPIKey: Bool {
+        self != .local
+    }
 
     var title: String {
         switch self {
@@ -195,6 +323,7 @@ enum AIProvider: String, CaseIterable, Codable, Identifiable, Sendable {
         case .anthropic: return "Claude"
         case .groq: return "Groq"
         case .gemini: return "Gemini"
+        case .local: return "Local"
         }
     }
 
@@ -204,6 +333,7 @@ enum AIProvider: String, CaseIterable, Codable, Identifiable, Sendable {
         case .anthropic: return "Anthropic"
         case .groq: return "Groq"
         case .gemini: return "Gemini (Wetek)"
+        case .local: return "Ollama / LM Studio"
         }
     }
 
@@ -213,6 +343,7 @@ enum AIProvider: String, CaseIterable, Codable, Identifiable, Sendable {
         case .anthropic: return "brain.head.profile"
         case .groq: return "bolt.fill"
         case .gemini: return "diamond.fill"
+        case .local: return "desktopcomputer"
         }
     }
 
@@ -222,6 +353,7 @@ enum AIProvider: String, CaseIterable, Codable, Identifiable, Sendable {
         case .anthropic: return "sk-ant-…"
         case .groq: return "gsk_…"
         case .gemini: return "gp_…"
+        case .local: return "Optional (local server)"
         }
     }
 
@@ -230,7 +362,12 @@ enum AIProvider: String, CaseIterable, Codable, Identifiable, Sendable {
         case .openAI: return "api.openai.com"
         case .anthropic: return "api.anthropic.com"
         case .groq: return "api.groq.com"
-        case .gemini: return "gemini.wetek.dev"
+        case .gemini:
+            if let custom = UserDefaults.standard.string(forKey: "geminiBaseURL"), let host = URL(string: custom)?.host {
+                return host
+            }
+            return "generativelanguage.googleapis.com"
+        case .local: return "localhost:11434"
         }
     }
 
@@ -261,6 +398,14 @@ enum AIProvider: String, CaseIterable, Codable, Identifiable, Sendable {
                 ModelOption(id: "gemini-3-flash-preview", title: "Gemini 3 Flash", detail: "Next-generation fast multimodal responses"),
                 ModelOption(id: "gemini-3.1-pro-preview", title: "Gemini 3.1 Pro", detail: "Highest capability Gemini reasoning model")
             ]
+        case .local:
+            return [
+                ModelOption(id: "hy-mt3:1.8b", title: "Hy-MT3 1.8B", detail: "Fast dedicated local translation model"),
+                ModelOption(id: "hy-mt3:7b", title: "Hy-MT3 7B", detail: "Pro local translation quality (Apple Silicon)"),
+                ModelOption(id: "translategemma:4b", title: "TranslateGemma 4B", detail: "Strong multilingual local translation"),
+                ModelOption(id: "qwen3.5:4b", title: "Qwen 3.5 4B", detail: "Strong Persian & Vietnamese local model"),
+                ModelOption(id: "gemma4:e4b", title: "Gemma 4 E4B", detail: "Balanced local multimodal model")
+            ]
         }
     }
 
@@ -270,6 +415,7 @@ enum AIProvider: String, CaseIterable, Codable, Identifiable, Sendable {
         case .anthropic: return "claude-sonnet-5"
         case .groq: return "qwen/qwen3.6-27b"
         case .gemini: return "gemini-2.5-flash"
+        case .local: return "hy-mt3:1.8b"
         }
     }
 
@@ -279,6 +425,8 @@ enum AIProvider: String, CaseIterable, Codable, Identifiable, Sendable {
             return true
         case .groq:
             return model == "qwen/qwen3.6-27b"
+        case .local:
+            return model.lowercased().contains("gemma4") || model.lowercased().contains("vl") || model.lowercased().contains("vision")
         }
     }
 }
